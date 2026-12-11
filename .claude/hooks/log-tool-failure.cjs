@@ -5,7 +5,7 @@ const path = require("path");
 
 const REDACT = [
   [/(sk-[A-Za-z0-9_-]{8,})/g, "[REDACTED_KEY]"],
-  [/(Bearer\s+)[A-Za-z0-9._~+\/=-]+/gi, "$1[REDACTED]"],
+  [/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[REDACTED]"],
   [/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[REDACTED_JWT]"],
   [/((?:api[_-]?key|secret|password|token|service_role)[^\s:=]*\s*[:=]\s*)\S+/gi, "$1[REDACTED]"],
   [/postgres(?:ql)?:\/\/[^\s]+/gi, "postgres://[REDACTED]"],

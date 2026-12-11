@@ -12,6 +12,7 @@ disable-model-invocation: true
 Follow the `incident-alerts-n8n` skill.
 
 ## Steps
+
 1. Refuse production targets.
 2. Use the simulation entry point (from M8: `npm run simulate:incident -- --env <env> --scenario <s>`). If it doesn't exist yet, say so and stop.
 3. For each scenario verify:
@@ -22,7 +23,9 @@ Follow the `incident-alerts-n8n` skill.
 4. Mark test incidents resolved with an audit note.
 
 ## Output format
+
 Table: scenario | incident id | outbox status | attempts | email received? | sanitiser check | pass/fail.
 
 ## Stop condition
+
 Stop after the report. Never point the simulation at production.

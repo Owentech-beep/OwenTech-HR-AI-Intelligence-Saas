@@ -11,6 +11,7 @@ argument-hint: [all | unit | integration | e2e | evals]
 Standards: `testing-and-quality` skill.
 
 ## Steps
+
 1. If `package.json` has no scripts yet (pre-M1), say so and stop.
 2. Run, in order, stopping to report at the first category failure:
    - `npm run format:check`
@@ -23,8 +24,10 @@ Standards: `testing-and-quality` skill.
 3. For failures, show the relevant error lines and a likely cause.
 
 ## Output format
+
 | Check | Command | Result |
 followed by failure details.
 
 ## Stop condition
+
 Stop after reporting. Do not "fix" by skipping, deleting or weakening tests. Never report a check as passed unless it ran and exited 0.

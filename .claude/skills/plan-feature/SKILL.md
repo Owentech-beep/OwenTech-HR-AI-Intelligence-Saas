@@ -12,11 +12,13 @@ disable-model-invocation: true
 Follow the `saas-product-planning` skill, then add technical detail using `multi-tenant-security`, `api-development` and (if AI-related) `ai-rag-engineering` / `hr-ai-safety-popia`.
 
 ## Steps
+
 1. Read the relevant PRD/spec sections and `docs/implementation-roadmap.md`.
 2. Inspect the code that will change (read-only).
 3. Produce the plan.
 
 ## Output format
+
 ```
 ## Scope verdict: in milestone Mx | out of scope (reason)
 ## User stories
@@ -31,4 +33,5 @@ Follow the `saas-product-planning` skill, then add technical detail using `multi
 ```
 
 ## Stop condition
+
 Stop after presenting the plan. **Do not edit files.** High-risk changes (auth, tenancy, RLS, migrations, billing, AI prompts) require Owen's approval before `/implement-feature`.

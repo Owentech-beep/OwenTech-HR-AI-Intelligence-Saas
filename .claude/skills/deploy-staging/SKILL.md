@@ -12,6 +12,7 @@ disable-model-invocation: true
 Follow the `deployment-and-release` skill.
 
 ## Steps
+
 1. Refuse if the target looks like production (env name, project ref or URL containing `prod`) — stop and tell Owen.
 2. Verify: clean git tree, branch pushed, CI green.
 3. Run `/run-checks` (all except evals).
@@ -22,7 +23,9 @@ Follow the `deployment-and-release` skill.
 8. Optionally run `/simulate-incident staging`.
 
 ## Output format
+
 Checklist with ✅/❌ per step, deployed commit SHA, URLs, smoke test results, rollback command.
 
 ## Stop condition
+
 Stop at the first ❌. There is no production path in this command.
