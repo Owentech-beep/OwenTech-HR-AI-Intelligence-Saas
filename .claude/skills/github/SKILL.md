@@ -19,7 +19,7 @@ Repository: `https://github.com/Owentech-beep/OwenTech-HR-AI-Intelligence-Saas` 
 - Branch names: `feat/<short-name>`, `fix/<short-name>`, `docs/<short-name>`, `setup/<short-name>` — lowercase, hyphens.
 - Commit messages: short imperative summary line, blank line, then what/why. End with the attribution line required by the current session instructions, if any.
 - Explain each step in plain language; show Git Bash commands Owen could run himself.
-- The GitHub CLI (`gh`) is **not installed**. Use plain `git` plus the GitHub web links below. If the `github` MCP server is connected, use it **read-only** for PRs and CI status.
+- The GitHub CLI (`gh`) is installed and logged in as `Owentech-beep`. If `gh` is not on PATH in the shell, call it as `"/c/Program Files/GitHub CLI/gh.exe"`. Use it to create/update PRs and read checks and review comments only. **Never** `gh pr merge`, `gh repo delete/edit`, `gh secret set`, `gh release create` or write via `gh api` — the guard hook asks Owen for these and `settings.json` denies merge/delete.
 
 ## Actions
 
@@ -55,13 +55,15 @@ Repository: `https://github.com/Owentech-beep/OwenTech-HR-AI-Intelligence-Saas` 
 
 1. Ensure the branch is pushed (run `push` steps if not).
 2. Draft the pull request: title, summary of changes, how it was tested (real commands + results), risks, roadmap milestone, checklist (tenant isolation, secrets, tests).
-3. Print the draft and the compare link above so Owen can paste it on GitHub. Do not merge.
+3. If a PR already exists for the branch (`gh pr view --json url,state`), update its description with `gh pr edit --body-file <file>` instead of opening a second one.
+4. Otherwise create it against `main`: `gh pr create --base main --head <branch> --title "<title>" --body-file <file>` (write the body to a temp file; end it with the attribution line required by the current session instructions, if any).
+5. Give Owen the PR URL. Do not merge — Owen reviews and merges on GitHub.
 
 ### `checks`
 
-1. If the `github` MCP is connected: read the latest workflow runs / PR checks for the current branch.
-2. Otherwise give the link `https://github.com/Owentech-beep/OwenTech-HR-AI-Intelligence-Saas/actions` and note that CI arrives in M1.
-3. For failures, summarise the failing job and suggest the fix (do not push a fix without Owen's OK).
+1. `gh pr checks` for the current branch's PR (or `gh run list --branch <branch> --limit 5`).
+2. For a failure: `gh run view <run-id> --log-failed`, summarise the failing job and suggest the fix (do not push a fix without Owen's OK).
+3. Review comments: `gh pr view --comments`. Summarise them for Owen.
 
 ### `sync`
 

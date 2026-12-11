@@ -23,6 +23,7 @@ React + Vite + TS + Tailwind (`apps/web`) · Express + TS (`apps/api`) · shared
 ## Skills (load on demand)
 
 Core: `saas-product-planning`, `multi-tenant-security`, `hr-ai-safety-popia`, `ai-rag-engineering`, `api-development`, `testing-and-quality`, `incident-alerts-n8n`, `deployment-and-release`, `cost-and-usage-control`.
+Frontend design (user-level, 21st): `21st-ui-reference`, `21st-ui-build`, `21st-ui-review`, `21st-cli-use` — design context in `.21st/design.json`; adapt results into `apps/web/src/components/` (no shadcn, ADR-010).
 Commands: `/plan-feature`, `/implement-feature`, `/run-checks`, `/security-audit`, `/review-diff`, `/deploy-staging`, `/simulate-incident`, `/cost-report`, `/github`.
 
 ## Agents
