@@ -6,7 +6,9 @@
       "Edit(./.env)",
       "Edit(./.env.*)",
       "Write(./.env)",
-      "Write(./.env.*)"
+      "Write(./.env.*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh repo delete:*)"
     ],
     "allow": ["Read(./.env.example)", "Edit(./.env.example)", "Write(./.env.example)"]
   },

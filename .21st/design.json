@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "project": {
+    "name": "owentech-hr-intelligence",
+    "productType": "B2B multi-tenant HR operations SaaS (South Africa): employee HR assistant chat with citations, HR request portal, company admin and OwenTech platform dashboards",
+    "stack": ["react-19", "vite-8", "typescript-6", "tailwindcss-4", "react-router-8", "npm-workspaces"]
+  },
+  "sources": {
+    "tokens": ["apps/web/src/index.css"],
+    "components": ["apps/web/src/components/"],
+    "assets": [],
+    "instructions": ["CLAUDE.md", "docs/architecture-decisions.md", ".claude/agents/frontend-engineer.md"]
+  },
+  "design": {
+    "colorMode": "light",
+    "colors": {
+      "brand-50": "#eef6ff",
+      "brand-100": "#d9eaff",
+      "brand-600": "#1d5fd1",
+      "brand-700": "#184ea9",
+      "brand-900": "#102f63",
+      "neutral": "Tailwind slate scale"
+    },
+    "typography": {
+      "sans": "Inter, ui-sans-serif, system-ui, sans-serif"
+    },
+    "spacing": {
+      "scale": "Tailwind default"
+    },
+    "radius": {
+      "scale": "Tailwind default (rounded-lg for controls)"
+    },
+    "shadows": {},
+    "motion": {},
+    "density": "comfortable"
+  },
+  "components": {
+    "installed": ["AppLayout (apps/web/src/components/AppLayout.tsx)"],
+    "preferredPrimitives": [],
+    "patterns": [
+      "Tailwind v4 utilities with @theme tokens in apps/web/src/index.css",
+      "Small in-repo components in apps/web/src/components/ (ADR-010)"
+    ]
+  },
+  "constraints": {
+    "must": [
+      "Use the brand-* tokens and Inter from apps/web/src/index.css; add new tokens there, not as arbitrary values",
+      "Adapt 21st results into apps/web/src/components/ as plain React + Tailwind; there is no shadcn setup and no @/ alias (ADR-010)",
+      "Import API types and Zod schemas from packages/shared; never redefine contracts in the UI",
+      "Every screen handles loading, empty, error, forbidden and over-quota states",
+      "Responsive on mobile, labelled form controls, keyboard access, visible focus, respect prefers-reduced-motion",
+      "Code must pass npm run lint (incl. eslint-plugin-react-hooks v7 rules), typecheck and tests",
+      "Check the licence of any third-party component or template before using it in this commercial product"
+    ],
+    "avoid": [
+      "dangerouslySetInnerHTML or rendering model/document text as HTML (threat model T17)",
+      "UI deciding permissions, tenant or plan limits (display what the API returns)",
+      "Server keys or non-VITE_ env values in the browser",
+      "Pasting whole demo templates with fake data, vendor branding or upsell/locked pages",
+      "Sensitive data fields in MVP screens (ID numbers, bank, medical, disciplinary)"
+    ]
+  },
+  "decisions": [],
+  "evidence": [
+    { "fact": "stack", "source": "apps/web/package.json" },
+    { "fact": "design.colors, design.typography", "source": "apps/web/src/index.css" },
+    {
+      "fact": "Tailwind + in-repo components, no component library",
+      "source": "docs/architecture-decisions.md ADR-010"
+    },
+    { "fact": "constraints", "source": "CLAUDE.md, .claude/agents/frontend-engineer.md" }
+  ],
+  "generatedAt": "2026-12-11T15:31:45.984Z"
+}

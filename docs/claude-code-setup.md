@@ -4,11 +4,11 @@ These tools help **Claude Code build the product**. They are not part of the pro
 
 ## MCP servers (`.mcp.json`)
 
-| Server             | Purpose                                                                       | Access                     | Setup                                                                                                                                                                                                                      |
-| ------------------ | ----------------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `context7`         | Up-to-date library docs (React, Vite, Express, Supabase, Drizzle, Playwright) | Public docs                | Works without a key (rate-limited). Optional: add an `Authorization: Bearer ${CONTEXT7_API_KEY}` header after creating a key at context7.com.                                                                              |
-| `github`           | Read issues, PRs, branches, CI checks                                         | **Read-only endpoint**     | Create a _fine-grained_ GitHub token with read-only access to this repo only. Set `GITHUB_PAT` in your shell profile (not in the repo).                                                                                    |
-| `supabase-staging` | Inspect the dev/staging schema, logs, advisors                                | **Read-only, one project** | Set `SUPABASE_STAGING_PROJECT_REF` (the project ID from the Supabase dashboard URL) in your shell profile, then in Claude Code run `/mcp` and log in to Supabase in the browser. **Never use the production project ref.** |
+| Server             | Purpose                                                                       | Access                                            | Setup                                                                                                                                                                                                                                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `context7`         | Up-to-date library docs (React, Vite, Express, Supabase, Drizzle, Playwright) | Public docs                                       | Works without a key (rate-limited). Optional: add an `Authorization: Bearer ${CONTEXT7_API_KEY}` header after creating a key at context7.com.                                                                                                                                                                                 |
+| `github`           | Read issues, PRs, branches, CI checks                                         | **Read-only endpoint**                            | Create a _fine-grained_ GitHub token with read-only access to this repo only. Set `GITHUB_PAT` in your shell profile (not in the repo).                                                                                                                                                                                       |
+| `supabase-staging` | Inspect the dev/staging schema, logs, advisors, docs                          | **Read-only, dev project `oxvqblfwbmvklrkmbfmw`** | Project ref and `read_only=true` are set in `.mcp.json` (the ref is not secret). In a regular terminal run `claude /mcp`, pick `supabase-staging`, then Authenticate and log in to Supabase in the browser. Schema changes go through migrations in `database/`, never through MCP. **Never use the production project ref.** |
 
 Playwright MCP (optional, from M5+): add only when UI exists; repeatable tests still live in `tests/e2e/` with normal Playwright.
 
@@ -19,7 +19,6 @@ There is intentionally **no n8n MCP** — the app calls a signed n8n webhook for
 ```bash
 # Add to ~/.bashrc, then restart the terminal
 export GITHUB_PAT="paste-token-here"
-export SUPABASE_STAGING_PROJECT_REF="your-staging-project-ref"
 ```
 
 Start Claude Code from that terminal so it sees them. Approve each MCP server the first time Claude Code asks, after checking what it requests.

@@ -25,6 +25,16 @@ const ASK_RULES = [
   [/\bgit\s+push\b[\s\S]*(--force|--force-with-lease|\s-f\b)/i, "force push"],
   [/\bgit\s+push\b[\s\S]*\b(main|master)\b/i, "push to main"],
   [/\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)/i, "discarding local work"],
+  // GitHub CLI: Owen merges PRs and owns repo settings, secrets and releases.
+  [/\bgh(\.exe)?["']?\s+pr\s+merge\b/i, "merging a pull request (Owen merges)"],
+  [/\bgh(\.exe)?["']?\s+repo\s+(delete|archive|rename|edit)\b/i, "changing or deleting the repository"],
+  [/\bgh(\.exe)?["']?\s+(secret|variable)\s+(set|delete|remove)\b/i, "changing GitHub secrets/variables"],
+  [/\bgh(\.exe)?["']?\s+release\s+(create|delete|edit)\b/i, "publishing a release"],
+  [
+    /\bgh(\.exe)?["']?\s+api\b[\s\S]*(-X|--method)\s*(DELETE|PUT|PATCH)\b/i,
+    "write/delete via the GitHub API",
+  ],
+  [/\bgh(\.exe)?["']?\s+(pr|issue)\s+(close|delete)\b/i, "closing/deleting a PR or issue"],
   [/\brm\s+-[a-z]*r[a-z]*\b|\brm\s+-[a-z]*f[a-z]*r/i, "recursive delete"],
   [/\bRemove-Item\b[\s\S]*-Recurse/i, "recursive delete"],
   [
