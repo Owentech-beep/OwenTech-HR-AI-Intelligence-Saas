@@ -13,7 +13,7 @@
     },
     "supabase-staging": {
       "type": "http",
-      "url": "https://mcp.supabase.com/mcp?project_ref=${SUPABASE_STAGING_PROJECT_REF}&read_only=true"
+      "url": "https://mcp.supabase.com/mcp?project_ref=oxvqblfwbmvklrkmbfmw&read_only=true&features=docs%2Cdatabase%2Cdebugging%2Cdevelopment"
     }
   }
 }
