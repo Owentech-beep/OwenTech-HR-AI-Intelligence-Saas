@@ -20,7 +20,7 @@ React + Vite + TypeScript + Tailwind · Node/Express + TypeScript · Supabase (P
 
 ## Working with Claude Code
 
-See [CLAUDE.md](CLAUDE.md). Project slash commands: `/plan-feature`, `/implement-feature`, `/run-checks`, `/security-audit`, `/review-diff`, `/deploy-staging`, `/simulate-incident`, `/cost-report`.
+See [CLAUDE.md](CLAUDE.md). Project slash commands: `/plan-feature`, `/implement-feature`, `/run-checks`, `/security-audit`, `/review-diff`, `/deploy-staging`, `/simulate-incident`, `/cost-report`, `/github`.
 
 ## Local setup (from M1 onwards)
 
