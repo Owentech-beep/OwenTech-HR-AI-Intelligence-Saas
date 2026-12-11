@@ -6,17 +6,21 @@ description: Express + TypeScript conventions for OwenTech HR Intelligence — r
 # API development
 
 ## When to use
+
 Any new or changed endpoint under `/api/v1`, middleware, or service/repository code in `apps/api`.
 
 ## Files to inspect
+
 - Technical spec §7 (API contract), §14 (errors/observability)
 - `packages/shared/src/schemas/` (request/response Zod schemas)
 - `apps/api/src/routes/`, `services/`, `repositories/`, `middleware/`
 
 ## Layering
+
 `route` (HTTP wiring, auth/role guard) → `controller` (parse with shared Zod schema, call service, map result) → `service` (business rules, entitlements, audit) → `repository` (SQL, requires `TenantContext`).
 
 ## Workflow
+
 1. Define request/response schemas in `packages/shared` first; frontend and API both import them.
 2. Route: versioned `/api/v1/...`; middleware order: request ID → auth → tenant context → suspension check → role guard → rate limit → validation.
 3. Validate body, params and query; reject unknown fields; enforce size limits.
@@ -27,7 +31,9 @@ Any new or changed endpoint under `/api/v1`, middleware, or service/repository c
 8. Document the endpoint (OpenAPI or `docs/api.md`) with roles and error codes.
 
 ## Required tests
+
 Supertest: happy path, validation failure, unauthenticated (401), wrong role (403), other tenant's ID (404), rate limit where applicable, idempotent retry where applicable.
 
 ## Completion criteria
+
 Schemas shared, tests above pass, endpoint documented, audit events in place.

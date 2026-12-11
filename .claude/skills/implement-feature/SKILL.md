@@ -10,10 +10,12 @@ disable-model-invocation: true
 **Input:** `$ARGUMENTS` — an approved plan item (from `/plan-feature` or the roadmap).
 
 ## Preconditions
+
 - The plan exists and, for high-risk areas, Owen approved it. If not, run `/plan-feature` first and stop.
 - Work on a feature branch (`feat/<short-name>`), never directly on `main`.
 
 ## Steps
+
 1. Re-read the plan and the relevant core skills (`multi-tenant-security`, `api-development`, `ai-rag-engineering`, `testing-and-quality`, …).
 2. If the slice spans folders owned by different agents, delegate in parallel (max 4) with explicit, non-overlapping file ownership; otherwise implement directly.
 3. Implement: shared schemas → migration/repository → service → route → UI.
@@ -22,6 +24,7 @@ disable-model-invocation: true
 6. Run `/run-checks`.
 
 ## Output format
+
 ```
 ## Implemented
 ## Files changed
@@ -31,4 +34,5 @@ disable-model-invocation: true
 ```
 
 ## Stop condition
+
 Stop when checks pass and the summary is presented, or when blocked — report the blocker instead of working around security rules. Do not commit or push unless Owen asks.

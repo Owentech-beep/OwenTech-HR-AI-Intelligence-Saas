@@ -16,7 +16,10 @@ const ENV_IN_CMD = /(^|[\s'"`=<>|;:(\\/])\.env(?!\.example)(\.[\w-]+)?(?![\w.-])
 const SAFE_CMD = /^\s*git\s+(check-ignore|status|diff --stat)\b/;
 
 const ASK_RULES = [
-  [/\b(supabase\s+db\s+reset|db:reset|migrate\s+reset|drizzle-kit\s+(drop|push))\b/i, "database reset/drop/push"],
+  [
+    /\b(supabase\s+db\s+reset|db:reset|migrate\s+reset|drizzle-kit\s+(drop|push))\b/i,
+    "database reset/drop/push",
+  ],
   [/\b(drop\s+(table|schema|database)|truncate\s+table|truncate\s+\w+)\b/i, "destructive SQL"],
   [/\bdelete\s+from\b(?![\s\S]*\bwhere\b)/i, "DELETE without WHERE"],
   [/\bgit\s+push\b[\s\S]*(--force|--force-with-lease|\s-f\b)/i, "force push"],
@@ -24,13 +27,20 @@ const ASK_RULES = [
   [/\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)/i, "discarding local work"],
   [/\brm\s+-[a-z]*r[a-z]*\b|\brm\s+-[a-z]*f[a-z]*r/i, "recursive delete"],
   [/\bRemove-Item\b[\s\S]*-Recurse/i, "recursive delete"],
-  [/\b(vercel\b[\s\S]*--prod|render\b[\s\S]*deploy|deploy[\s\S]*\bprod(uction)?\b|\bprod(uction)?\b[\s\S]*deploy)/i, "production deployment"],
+  [
+    /\b(vercel\b[\s\S]*--prod|render\b[\s\S]*deploy|deploy[\s\S]*\bprod(uction)?\b|\bprod(uction)?\b[\s\S]*deploy)/i,
+    "production deployment",
+  ],
 ];
 
 function respond(decision, reason) {
   process.stdout.write(
     JSON.stringify({
-      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason },
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: decision,
+        permissionDecisionReason: reason,
+      },
     }),
   );
   process.exit(0);
@@ -53,7 +63,10 @@ process.stdin.on("end", () => {
   if (filePath && /^(Read|Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) {
     const base = path.basename(filePath);
     if (!ALLOWED_FILE.test(base) && (SECRET_FILE.some((r) => r.test(base)) || SECRET_DIR.test(filePath))) {
-      respond("deny", `Blocked by project hook: '${base}' may contain secrets. Owen edits secret files manually; use .env.example for placeholders.`);
+      respond(
+        "deny",
+        `Blocked by project hook: '${base}' may contain secrets. Owen edits secret files manually; use .env.example for placeholders.`,
+      );
     }
   }
 
@@ -61,10 +74,14 @@ process.stdin.on("end", () => {
   const cmd = ti.command || "";
   if (cmd && /^(Bash|PowerShell)$/.test(tool)) {
     if (!SAFE_CMD.test(cmd) && ENV_IN_CMD.test(cmd)) {
-      respond("deny", "Blocked by project hook: commands must not read or modify .env files (secrets). Use .env.example.");
+      respond(
+        "deny",
+        "Blocked by project hook: commands must not read or modify .env files (secrets). Use .env.example.",
+      );
     }
     for (const [re, label] of ASK_RULES) {
-      if (re.test(cmd)) respond("ask", `Project safety hook: this looks like a ${label}. Owen must confirm explicitly.`);
+      if (re.test(cmd))
+        respond("ask", `Project safety hook: this looks like a ${label}. Owen must confirm explicitly.`);
     }
   }
   process.exit(0);

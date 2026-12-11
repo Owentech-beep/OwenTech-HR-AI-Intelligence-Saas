@@ -37,7 +37,12 @@ process.stdin.on("end", () => {
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   for (const s of ["lint", "typecheck", "test"]) {
     if (!scripts[s]) continue;
-    const r = spawnSync(npm, ["run", s, "--silent"], { cwd: root, encoding: "utf8", shell: process.platform === "win32", timeout: 540000 });
+    const r = spawnSync(npm, ["run", s, "--silent"], {
+      cwd: root,
+      encoding: "utf8",
+      shell: process.platform === "win32",
+      timeout: 540000,
+    });
     if (r.status !== 0) {
       const out = `${r.stdout || ""}\n${r.stderr || ""}`.trim().split("\n").slice(-40).join("\n");
       process.stderr.write(
