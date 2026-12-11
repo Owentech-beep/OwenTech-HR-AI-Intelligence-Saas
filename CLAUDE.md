@@ -19,13 +19,13 @@ React + Vite + TS + Tailwind (`apps/web`) · Express + TS (`apps/api`) · shared
 
 ## Skills (load on demand)
 Core: `saas-product-planning`, `multi-tenant-security`, `hr-ai-safety-popia`, `ai-rag-engineering`, `api-development`, `testing-and-quality`, `incident-alerts-n8n`, `deployment-and-release`, `cost-and-usage-control`.
-Commands: `/plan-feature`, `/implement-feature`, `/run-checks`, `/security-audit`, `/review-diff`, `/deploy-staging`, `/simulate-incident`, `/cost-report`.
+Commands: `/plan-feature`, `/implement-feature`, `/run-checks`, `/security-audit`, `/review-diff`, `/deploy-staging`, `/simulate-incident`, `/cost-report`, `/github`.
 
 ## Agents
 Lead = main session (integration, shared types, final review). Workers (max 4 in parallel, no overlapping files): `saas-security-reviewer` (read-only), `backend-database-engineer`, `ai-rag-engineer`, `frontend-engineer`.
 
 ## Working with Owen
-Owen is learning the stack: explain significant decisions in plain language. Give terminal commands in **Git Bash** syntax. Work on feature branches; commit/push only when asked.
+Owen is learning the stack: explain significant decisions in plain language. Give terminal commands in **Git Bash** syntax. Work on feature branches (never directly on `main`); commit/push only when asked — use `/github`. Owen merges PRs on GitHub.
 
 ## Hooks
 `.claude/hooks/` guards secrets and destructive commands, formats edited files, logs failures locally, and runs checks before stopping. To skip stop-checks for a docs-only task: `touch .claude/.skip-stop-checks` (git-ignored; delete afterwards).
