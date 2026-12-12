@@ -5,11 +5,27 @@ import { z } from "zod";
  * required; later milestones add Supabase, AI provider and alerting settings here.
  * Never log this object — it will contain secrets from M2 onwards.
  */
+/** Treat an empty placeholder (e.g. `SUPABASE_URL=`) as unset. */
+const blankAsUnset = (v: unknown) => (v === "" ? undefined : v);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "staging", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(3000),
   APP_URL: z.url().default("http://localhost:5173"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  // M2 — server-only. Never expose through VITE_ variables. Optional here so tooling/tests can load the
+  // config; server.ts calls requireServerSecrets() before listening.
+  SUPABASE_URL: z.preprocess(blankAsUnset, z.url().optional()),
+  SUPABASE_SERVICE_ROLE_KEY: z.preprocess(blankAsUnset, z.string().min(20).optional()),
+  DATABASE_URL: z.preprocess(
+    blankAsUnset,
+    z
+      .string()
+      .regex(/^postgres(ql)?:\/\//)
+      .optional(),
+  ),
+  INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
+  INVITE_RESEND_COOLDOWN_MINUTES: z.coerce.number().int().min(0).max(1440).default(10),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -22,4 +38,15 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid server configuration for: ${names}`);
   }
   return result.data;
+}
+
+/** Variables the running server needs from M2. Reports missing names only, never values. */
+export const SERVER_REQUIRED = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "DATABASE_URL"] as const;
+
+export type ServerEnv = Env & { [K in (typeof SERVER_REQUIRED)[number]]: string };
+
+export function requireServerSecrets(env: Env): ServerEnv {
+  const missing = SERVER_REQUIRED.filter((k) => !env[k]);
+  if (missing.length) throw new Error(`Missing server configuration: ${missing.join(", ")}`);
+  return env as ServerEnv;
 }

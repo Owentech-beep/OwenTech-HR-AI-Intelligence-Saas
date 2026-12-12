@@ -16,6 +16,8 @@
     "lint": "eslint . && node scripts/check-client-env.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "test:integration": "npm run test:integration -w @owentech/api",
+    "db:migrate": "node --env-file-if-exists=.env scripts/db-migrate.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
