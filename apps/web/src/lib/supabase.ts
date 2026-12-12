@@ -19,7 +19,10 @@ export function getSupabase(): SupabaseClient | null {
               flowType: "pkce",
               persistSession: true,
               autoRefreshToken: true,
-              detectSessionInUrl: true,
+              // `?code=` (PKCE) links are still exchanged automatically. Links that carry tokens in the #hash
+              // (Supabase's default invite email) are NOT processed here: /auth/confirm handles them, so it
+              // can check them with Supabase and never replace a session that already exists.
+              detectSessionInUrl: () => false,
             },
           })
         : null;

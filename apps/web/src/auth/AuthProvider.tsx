@@ -94,6 +94,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [supabase],
   );
 
+  const adoptLinkSession = useCallback(
+    async (accessToken: string, refreshToken: string): Promise<VerifyLinkResult> => {
+      if (!supabase) return "failed";
+      try {
+        // setSession verifies the access token with Supabase (or refreshes it) before saving anything.
+        const { error } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (!error) return "ok";
+        console.warn("Email link sign-in failed", error.code ?? error.status);
+        return isTransient(error) ? "failed" : "invalid";
+      } catch {
+        return "failed";
+      }
+    },
+    [supabase],
+  );
+
   const signOut = useCallback(async () => {
     clearSelectedCompanyId();
     if (!supabase) return;
@@ -109,9 +128,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       getAccessToken,
       sendMagicLink,
       verifyEmailLink,
+      adoptLinkSession,
       signOut,
     }),
-    [status, session, getAccessToken, sendMagicLink, verifyEmailLink, signOut],
+    [status, session, getAccessToken, sendMagicLink, verifyEmailLink, adoptLinkSession, signOut],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;
