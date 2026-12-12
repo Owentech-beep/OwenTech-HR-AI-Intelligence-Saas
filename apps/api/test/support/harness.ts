@@ -1,0 +1,73 @@
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
+import { createLogger } from "../../src/lib/logger";
+import { createApp } from "../../src/app";
+import type { RateLimitSettings } from "../../src/middleware/rate-limit";
+import { createSupabaseJwtVerifier } from "../../src/auth/jwt";
+import type { InviteMailer } from "../../src/auth/invite-mailer";
+import { createTenancyService } from "../../src/tenancy/service";
+import type { DataStore } from "../../src/tenancy/types";
+
+export const TEST_SUPABASE_URL = "https://test-project.supabase.example";
+export const TEST_ISSUER = `${TEST_SUPABASE_URL}/auth/v1`;
+
+/** A locally generated ES256 key pair standing in for the Supabase project's JWKS. */
+export async function createTestKeys() {
+  const { privateKey, publicKey } = await generateKeyPair("ES256");
+  const jwk = { ...(await exportJWK(publicKey)), kid: "test-key", alg: "ES256", use: "sig" };
+  const jwks = createLocalJWKSet({ keys: [jwk] });
+
+  async function sign(
+    claims: JWTPayload & Record<string, unknown>,
+    opts: { expiresIn?: string | number } = {},
+  ) {
+    const jwt = new SignJWT({ role: "authenticated", ...claims })
+      .setProtectedHeader({ alg: "ES256", kid: "test-key" })
+      .setIssuedAt()
+      .setExpirationTime(opts.expiresIn ?? "1h");
+    if (claims.iss === undefined) jwt.setIssuer(TEST_ISSUER);
+    if (claims.aud === undefined) jwt.setAudience("authenticated");
+    return jwt.sign(privateKey);
+  }
+
+  return { jwks, sign, privateKey };
+}
+
+export class FakeMailer implements InviteMailer {
+  sent: { email: string; invitationId: string }[] = [];
+  fail = false;
+  async sendInvite(input: { email: string; invitationId: string }) {
+    if (this.fail) throw new Error("smtp down");
+    this.sent.push(input);
+    return "sent" as const;
+  }
+}
+
+export async function buildTestApp(
+  store: DataStore,
+  opts: { now?: () => Date; rateLimits?: Partial<RateLimitSettings> } = {},
+) {
+  const keys = await createTestKeys();
+  const logger = createLogger(process.env.TEST_LOG_LEVEL ?? "silent", "api-test"); // TEST_LOG_LEVEL=error to debug a 500
+  const mailer = new FakeMailer();
+  const service = createTenancyService({
+    store,
+    mailer,
+    logger,
+    config: { inviteTtlHours: 168, inviteResendCooldownMinutes: 10 },
+    now: opts.now,
+  });
+  const app = createApp({
+    env: { APP_URL: "http://localhost:5173", NODE_ENV: "test" },
+    logger,
+    rateLimits: opts.rateLimits,
+    now: opts.now ? () => opts.now!().getTime() : undefined,
+    tenancy: {
+      verifier: createSupabaseJwtVerifier({ supabaseUrl: TEST_SUPABASE_URL, keys: keys.jwks }),
+      store,
+      service,
+      logger,
+    },
+  });
+  const tokenFor = (user: { id: string; email: string }) => keys.sign({ sub: user.id, email: user.email });
+  return { app, mailer, keys, tokenFor };
+}

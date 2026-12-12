@@ -1,10 +1,58 @@
-import { loadEnv } from "./config/env";
+import { loadEnv, requireServerSecrets } from "./config/env";
 import { createLogger } from "./lib/logger";
 import { createApp } from "./app";
+import { createDatabase, loginRoleVerdict } from "./db/client";
+import { PgDataStore } from "./tenancy/pg-store";
+import { createSupabaseJwtVerifier } from "./auth/jwt";
+import { createSupabaseInviteMailer } from "./auth/invite-mailer";
+import { createTenancyService } from "./tenancy/service";
 
-const env = loadEnv();
+const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL);
-const app = createApp({ env, logger });
+
+const database = createDatabase(env.DATABASE_URL);
+const store = new PgDataStore(database);
+const service = createTenancyService({
+  store,
+  logger,
+  mailer: createSupabaseInviteMailer({
+    supabaseUrl: env.SUPABASE_URL,
+    serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+    appUrl: env.APP_URL,
+  }),
+  config: {
+    inviteTtlHours: env.INVITE_TTL_HOURS,
+    inviteResendCooldownMinutes: env.INVITE_RESEND_COOLDOWN_MINUTES,
+  },
+});
+
+const app = createApp({
+  env,
+  logger,
+  readinessChecks: { database: () => database.ping() },
+  tenancy: {
+    verifier: createSupabaseJwtVerifier({ supabaseUrl: env.SUPABASE_URL }),
+    store,
+    service,
+    logger,
+  },
+});
+
+// Security review M2: never serve staging/production traffic through a login role that bypasses RLS.
+const strictEnv = env.NODE_ENV === "production" || env.NODE_ENV === "staging";
+try {
+  const role = await database.inspectLoginRole();
+  const verdict = loginRoleVerdict(role, env.NODE_ENV);
+  if (verdict.level === "refuse") {
+    logger.fatal({ dbRole: role.name }, `refusing to start: ${verdict.reason}`);
+    process.exit(1);
+  }
+  if (verdict.level === "warn") logger.warn({ dbRole: role.name }, verdict.reason);
+} catch (err) {
+  // Can't verify (e.g. database unreachable): fail closed where it matters, carry on in development.
+  logger.error({ err }, "could not check the database login role");
+  if (strictEnv) process.exit(1);
+}
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, "API listening");
@@ -12,7 +60,9 @@ const server = app.listen(env.PORT, () => {
 
 function shutdown(signal: string) {
   logger.info({ signal }, "shutting down");
-  server.close(() => process.exit(0));
+  server.close(() => {
+    database.close().finally(() => process.exit(0));
+  });
   setTimeout(() => process.exit(1), 10_000).unref();
 }
 

@@ -1,0 +1,190 @@
+# API reference (M2)
+
+The OwenTech HR Intelligence API as of milestone M2: authentication, company workspaces, members,
+invitations and platform administration. Shared request/response schemas live in `packages/shared`
+(`tenancy.ts`, `roles.ts`, `errors.ts`), so the web app and the API validate the same shapes.
+
+## Conventions
+
+| Item           | Rule                                                                                                                                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base path      | `/api/v1`                                                                                                                                                               |
+| Authentication | `Authorization: Bearer <Supabase access token>` on every route except `/health/*`. Missing, expired or forged tokens → `401 UNAUTHENTICATED`.                           |
+| Company        | Worked out on the server from the caller's own active memberships. A user in several companies picks one with `X-Company-Id`; it is checked, never trusted.             |
+| Request bodies | JSON, max 100 kB. Schemas are strict: unknown fields → `400 VALIDATION_FAILED`.                                                                                         |
+| Errors         | Always `{ "error": { "code", "message", "requestId" } }`. Codes are listed in `packages/shared/src/errors.ts`. Messages are safe to show; quote `requestId` to support. |
+| IDs            | UUIDs. A malformed id in the path is treated as not found (`404`).                                                                                                      |
+| Rate limits    | `429 RATE_LIMITED` with a `Retry-After` header. See [Rate limits](#rate-limits).                                                                                        |
+
+Tenant routes additionally return `403 NO_ACTIVE_MEMBERSHIP`, `409 COMPANY_SELECTION_REQUIRED`,
+`403 TENANT_MISMATCH` (any `company_id`/`companyId` in header, query or body that is not one of the caller's
+companies, audited) and `403 COMPANY_SUSPENDED`.
+
+## Endpoints
+
+| Method & path                                    | Who                                 | Purpose                                     |
+| ------------------------------------------------ | ----------------------------------- | ------------------------------------------- |
+| `GET /health/live`, `GET /health/ready`          | anyone                              | Liveness / readiness                        |
+| `GET /me`                                        | signed in                           | Profile, memberships, platform-admin flag   |
+| `GET /company`                                   | any member                          | The selected company                        |
+| `PATCH /company`                                 | company admin                       | Name, timezone, `hrManagersCanInvite`       |
+| `GET /company/members`                           | company admin, HR manager           | Members of the selected company             |
+| `PATCH /company/members/:membershipId`           | company admin                       | Change role or deactivate                   |
+| `POST /company/invitations`                      | company admin, HR manager (limited) | Invite someone by email                     |
+| `DELETE /company/invitations/:invitationId`      | company admin, HR manager (limited) | Withdraw a pending invitation               |
+| `GET /invitations/:invitationId`                 | the invitee only                    | What the invitation is for and its state    |
+| `POST /invitations/accept`                       | the invitee only                    | Join the company with the invitation's role |
+| `GET /platform/companies`                        | OwenTech platform admin             | All companies (aggregate data only)         |
+| `POST /platform/companies`                       | OwenTech platform admin             | Create a company and invite its first admin |
+| `POST /platform/companies/:companyId/suspend`    | OwenTech platform admin             | Suspend (reason required)                   |
+| `POST /platform/companies/:companyId/reactivate` | OwenTech platform admin             | Reactivate a suspended company              |
+
+## Invitations
+
+### Lifecycle
+
+```
+company admin / HR manager            invitee                                  database
+──────────────────────────            ───────                                  ────────
+POST /company/invitations ──────────► email from Supabase                      company_invitations: pending
+                                      │ link → /auth/confirm?next=…&token_hash=…&type=invite
+                                      ▼
+                                      /auth/confirm   verifyOtp(token_hash) → signed in, email confirmed
+                                      ▼
+                                      /accept-invitation?invitationId=…
+                                      GET  /invitations/:id   ──────────────► app.invitation_preview (read-only)
+                                      POST /invitations/accept ─────────────► app.accept_invitation
+                                      ▼                                       membership created (invited role)
+                                      /me  ("Welcome to …")                   invitation: accepted, audit row
+```
+
+States: `pending` → `accepted` (once), or `pending` → `revoked` (withdrawn), or `pending` past `expiresAt`
+(shown as `expired`). Re-inviting the same email while pending refreshes the same row (no duplicates); the
+email is re-sent only after the cooldown (`INVITE_RESEND_COOLDOWN_MINUTES`, default 10). Invitations last
+`INVITE_TTL_HOURS` (default 168 = 7 days).
+
+### `POST /company/invitations`
+
+Request: `{ "email": "lerato@acacia.example", "role": "hr_manager" }`
+
+- `201` new invitation, `200` existing pending invitation refreshed: `Invitation` (`id, email, role, status, expiresAt, createdAt`).
+- `403 FORBIDDEN` role not allowed: company admins may invite any company role; HR managers only
+  `line_manager` and `employee`, and only while the company's `hrManagersCanInvite` is on. `platform_owner` is
+  not a company role and can never be invited.
+- `409 ALREADY_MEMBER` the email already belongs to an active member.
+- `503 SERVICE_UNAVAILABLE` saved, but the email could not be sent (retry the same request).
+
+### `DELETE /company/invitations/:invitationId`
+
+`204` withdrawn. `409 CONFLICT` if it is no longer pending. HR managers may withdraw only invitations they
+could have sent.
+
+### `GET /invitations/:invitationId`
+
+Read-only, identity level (no company selection; `X-Company-Id` is ignored). Only the invited person may see it.
+
+```json
+{
+  "invitationId": "6f1c0d2e-8a8b-4c43-9a51-0d6a1b8f4e11",
+  "companyName": "Acacia Logistics",
+  "role": "hr_manager",
+  "status": "pending",
+  "expiresAt": "2026-12-19T10:00:00.000Z",
+  "acceptedByMe": false,
+  "alreadyMember": false
+}
+```
+
+| `status`      | Meaning                                                  |
+| ------------- | -------------------------------------------------------- |
+| `pending`     | Can be accepted                                          |
+| `accepted`    | Already used (`acceptedByMe` says whether by the caller) |
+| `revoked`     | Withdrawn by the company                                 |
+| `expired`     | Past `expiresAt`                                         |
+| `unavailable` | The company is suspended or cancelled                    |
+
+Errors: `403 FORBIDDEN` the caller's confirmed email is not the invitation email (or is not confirmed yet);
+`404 RESOURCE_NOT_FOUND` unknown id.
+
+### `POST /invitations/accept`
+
+Request: `{ "invitationId": "6f1c0d2e-8a8b-4c43-9a51-0d6a1b8f4e11" }`, and nothing else: any other field
+(`role`, `companyId`, …) → `400 VALIDATION_FAILED`.
+
+Response `200`: `{ "companyId": "…", "membershipId": "…", "outcome": "created" }`
+
+| `outcome`          | Meaning                                                                       |
+| ------------------ | ----------------------------------------------------------------------------- |
+| `created`          | New membership with the invitation's role                                     |
+| `reactivated`      | A deactivated membership was reactivated with the invitation's (new) role     |
+| `already_member`   | Already an active member: the existing role is **not** changed                |
+| `already_accepted` | The caller already accepted this invitation (safe to repeat; nothing changes) |
+
+Errors: `403 FORBIDDEN` (email mismatch / unconfirmed), `404 RESOURCE_NOT_FOUND` (unknown, expired, revoked,
+used by someone else, or company suspended/cancelled; the preview tells the invitee which).
+
+### Security properties
+
+- **Bound to a confirmed email.** `app.accept_invitation` and `app.invitation_preview` read the caller's email
+  from Supabase's `auth.users` and require `email_confirmed_at`. The email claim in the access token is not
+  trusted (security review M1, migration `0006`). Knowing an invitation id is therefore useless to anyone else.
+- **Single use.** Acceptance locks the invitation row (`FOR UPDATE`), requires `status = 'pending'` and not
+  expired, and marks it `accepted` in the same transaction. Repeating it as the same person is a no-op
+  (`already_accepted`); everyone else gets `404`.
+- **No role or company choice.** The request carries only the id. Company and role are copied from the
+  invitation row; an existing active member's role is never changed by an invitation.
+- **Company isolation.** The new membership is for the invitation's company only. All tenant routes still
+  derive the company from memberships, and RLS keeps every query inside it.
+- **Audited.** `invitation.created`, `invitation.resent`, `invitation.revoked` and `invitation.accepted`
+  (with `invitationId`, `role`, `outcome`; no email addresses).
+- **Rate limited.** Preview and accept share one budget per user; creation is limited per company.
+
+### Web pages
+
+| Route                               | What it does                                                                                                                                                                                       |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/auth/confirm?next=…`              | Landing page for every emailed link. Exchanges `token_hash` + `type` (`invite`, `email`) for a session once, then continues to `next`, which must be a same-site path (anything else → `/`).       |
+| `/accept-invitation?invitationId=…` | Signed out: sign-in form that returns here. Signed in: shows company, role and expiry, then **Accept invitation**. Clear pages for expired, withdrawn, used, paused-company and wrong-email cases. |
+
+After acceptance the company is selected and the person lands on their role's start page with a welcome
+message. Role dashboards come after M2, so every role currently lands on `/me`
+(`apps/web/src/lib/landing.ts` is the one place to change that).
+
+## Supabase setup (once per project)
+
+The browser signs in with PKCE, so emailed links must use Supabase's `token_hash` format. In the Supabase
+dashboard:
+
+1. **Authentication → URL Configuration → Redirect URLs:** add `<APP_URL>/**` (dev: `http://localhost:5173/**`).
+   Without it Supabase drops the `next` path and people land on the Site URL instead of their invitation.
+2. **Authentication → Email Templates → Invite user:** make the link
+   `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite">Accept the invitation</a>`
+3. **Authentication → Email Templates → Magic link:** make the link
+   `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email">Sign in</a>`
+4. **Authentication → Sign In / Providers → Email:** keep **Confirm email** on.
+
+`{{ .RedirectTo }}` is always `<APP_URL>/auth/confirm?next=…` (built by the API and the web app), so the `&`
+is correct. Until the templates are changed, invite links arrive in an older format the app cannot use; the
+invitee sees "This link has expired or was already used" and can request a sign-in link from the invitation
+page instead.
+
+## Rate limits
+
+In memory, per API instance (move to Postgres/Redis before running more than one instance).
+
+| Limit                               | Default      | Key                                                                   |
+| ----------------------------------- | ------------ | --------------------------------------------------------------------- |
+| All `/api/v1` traffic except health | 300 / minute | IP                                                                    |
+| Every authenticated request         | 120 / minute | user                                                                  |
+| `POST /company/invitations`         | 100 / hour   | company                                                               |
+| `GET /invitations/:id` + accept     | 30 / 10 min  | user                                                                  |
+| Tenant-mismatch audit rows          | 20 / 10 min  | user (requests are still rejected after that, just not audited again) |
+
+## Tests
+
+| Layer                                 | Where                                                                                                      | Command                    |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Invitation lifecycle (API, in memory) | `apps/api/test/invitation-lifecycle.test.ts`                                                               | `npm test`                 |
+| Database rules (preview/accept, RLS)  | `apps/api/test/integration/rls.int.test.ts`                                                                | `npm run test:integration` |
+| Lifecycle on Postgres via the API     | `apps/api/test/integration/store-flows.int.test.ts`                                                        | `npm run test:integration` |
+| Web pages                             | `apps/web/src/pages/AcceptInvitationPage.test.tsx`, `AuthConfirmPage.test.tsx`, `lib/safeRedirect.test.ts` | `npm test`                 |

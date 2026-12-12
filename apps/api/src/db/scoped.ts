@@ -1,0 +1,32 @@
+import { sql } from "drizzle-orm";
+import type { Database, Executor } from "./client";
+import type { TenantContext, UserContext } from "../tenancy/types";
+
+/**
+ * Runs `fn` in a transaction as the RLS-bound `app_api` role with the tenant context set
+ * transaction-locally. RLS policies read app.company_id / app.user_id; they reset at commit/rollback,
+ * so a pooled connection never carries one request's tenant into the next.
+ */
+export function withTenant<T>(database: Database, ctx: TenantContext, fn: (tx: Executor) => Promise<T>) {
+  return database.transaction(async (tx) => {
+    await tx.execute(sql`set local role app_api`);
+    await tx.execute(
+      sql`select set_config('app.company_id', ${ctx.companyId}, true), set_config('app.user_id', ${ctx.userId}, true)`,
+    );
+    return fn(tx);
+  });
+}
+
+/**
+ * Identity-level transaction (no company selected): app.company_id is empty, so every tenant-table policy
+ * matches nothing. Only the caller's own profile and the audited SECURITY DEFINER functions are usable.
+ */
+export function withUser<T>(database: Database, user: UserContext, fn: (tx: Executor) => Promise<T>) {
+  return database.transaction(async (tx) => {
+    await tx.execute(sql`set local role app_api`);
+    await tx.execute(
+      sql`select set_config('app.company_id', '', true), set_config('app.user_id', ${user.userId}, true)`,
+    );
+    return fn(tx);
+  });
+}

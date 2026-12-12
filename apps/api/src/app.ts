@@ -7,16 +7,25 @@ import type { Logger } from "./lib/logger";
 import { requestId, requestLogger } from "./middleware/request-context";
 import { errorHandler, notFound } from "./middleware/error-handler";
 import { healthRouter, type ReadinessCheck } from "./routes/health";
+import { tenancyRouter, type TenancyRouterDeps } from "./routes/tenancy";
+import { createRateLimiters, type RateLimitSettings } from "./middleware/rate-limit";
 
 export interface AppDeps {
   env: Pick<Env, "APP_URL" | "NODE_ENV">;
   logger: Logger;
   readinessChecks?: Record<string, ReadinessCheck>;
+  /** M2 auth/workspace/platform routes. Omitted only by tests that exercise the bare skeleton. */
+  tenancy?: TenancyRouterDeps;
+  /** Overrides for the default rate limits (tests). The limits themselves are always on. */
+  rateLimits?: Partial<RateLimitSettings>;
+  /** Clock for the rate limiters (tests). */
+  now?: () => number;
 }
 
 /** Builds the Express app without listening, so tests can drive it with Supertest. */
-export function createApp({ env, logger, readinessChecks }: AppDeps): Express {
+export function createApp({ env, logger, readinessChecks, tenancy, rateLimits, now }: AppDeps): Express {
   const app = express();
+  const limiters = createRateLimiters(rateLimits, now);
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1); // Render/Vercel sit behind one proxy
@@ -29,11 +38,15 @@ export function createApp({ env, logger, readinessChecks }: AppDeps): Express {
       origin: env.APP_URL,
       credentials: true,
       exposedHeaders: ["X-Request-Id"],
+      allowedHeaders: ["Authorization", "Content-Type", "X-Request-Id", "X-Company-Id"],
     }),
   );
   app.use(express.json({ limit: "100kb" }));
 
   app.use(`${API_V1}/health`, healthRouter(readinessChecks));
+  // Per-IP limit for everything else under /api/v1 (health is answered above and never counted).
+  app.use(API_V1, limiters.ip);
+  if (tenancy) app.use(API_V1, tenancyRouter(tenancy, limiters));
 
   app.use(notFound);
   app.use(errorHandler(logger));

@@ -4,25 +4,25 @@ Format: **Context → Decision → Consequences.** Status is _Proposed_ until Ow
 
 ---
 
-## ADR-001 Monorepo with npm workspaces — _Proposed_
+## ADR-001 Monorepo with npm workspaces — _Accepted (Owen, 2026-12-11)_
 
 **Context:** Spec §4 wants separate frontend, API, shared contracts, migrations and tests. npm 11 is installed; pnpm is not configured.
 **Decision:** One Git repo with npm workspaces: `apps/web`, `apps/api`, `packages/shared`, `packages/config`, plus top-level `database/`, `tests/`, `n8n/`, `docs/`. No Turborepo/Nx yet.
 **Consequences:** Simple to learn. Shared types live in one place. Can add a build orchestrator later if builds get slow.
 
-## ADR-002 Dev/staging database on Supabase cloud — _Proposed_
+## ADR-002 Dev/staging database on Supabase cloud — _Accepted (Owen, 2026-12-11)_
 
 **Context:** Docker is not installed (Windows 11 Home); the Supabase local stack needs Docker. The spec asks for separate local/staging/prod credentials.
 **Decision:** Use a Supabase **cloud** project as the shared dev/staging database. Production will be a separate Supabase project created later. Unit tests run without a DB; integration/RLS tests run against the dev project with synthetic data only.
 **Consequences:** No heavy local install; RLS, pgvector, Auth and Storage behave exactly as in production. Requires internet; free projects pause when idle. Integration tests must clean up after themselves and never use real employee data. Docker can be added later without code changes.
 
-## ADR-003 Drizzle ORM with hand-written SQL migrations — _Proposed_
+## ADR-003 Drizzle ORM with hand-written SQL migrations — _Accepted (Owen, 2026-12-11)_
 
 **Context:** Spec §2 asks to pick Prisma or Drizzle. We need RLS policies, pgvector columns/indexes and Postgres FTS, which are SQL-first features.
 **Decision:** Drizzle for typed queries; migrations are versioned SQL files in `database/migrations/` (Drizzle-generated where possible, hand-edited for RLS/pgvector). One ORM only.
 **Consequences:** Close to SQL — easier to reason about tenant filters and RLS. Slightly less "magic" than Prisma.
 
-## ADR-004 Tenant isolation: server-derived context + RLS (defence in depth) — _Proposed_
+## ADR-004 Tenant isolation: server-derived context + RLS (defence in depth) — _Accepted (Owen, 2026-12-11)_
 
 **Context:** Cross-company leakage is the #1 product risk (spec §6 "hard release gate").
 **Decision:**
@@ -58,7 +58,7 @@ Format: **Context → Decision → Consequences.** Status is _Proposed_ until Ow
 **Decision:** The API writes incidents and outbox rows; the notifier posts an HMAC-signed webhook to a private n8n workflow that emails OwenTech. n8n is never on the chat path, never a customer feature, never the workflow engine for customer HR processes.
 **Consequences:** If n8n is down, incidents stay durable in the outbox and appear in the ops dashboard as retrying/dead-letter.
 
-## ADR-009 Plan catalogue lives in the database — _Proposed_
+## ADR-009 Plan catalogue lives in the database — _Accepted (Owen, 2026-12-11)_
 
 **Context:** Prices and allowances are hypotheses that will change after pilots.
 **Decision:** `plan_catalog` (versioned) holds price (ZAR, decimal), seat cap, AI unit allowance and feature flags. Backend reads entitlements from it; the frontend only displays what the API returns.
