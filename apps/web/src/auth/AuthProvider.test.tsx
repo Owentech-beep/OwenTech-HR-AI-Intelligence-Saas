@@ -18,6 +18,7 @@ const fake = vi.hoisted(() => {
     getSession: vi.fn(),
     signInWithOtp: vi.fn(),
     verifyOtp: vi.fn(),
+    setSession: vi.fn(),
     signOut: vi.fn(),
   };
   return { state, auth, configured: { value: true } };
@@ -124,6 +125,18 @@ describe("AuthProvider", () => {
     renderProvider();
     await expect(ctx.verifyEmailLink("old", "invite")).resolves.toBe("invalid");
     await expect(ctx.verifyEmailLink("x", "invite")).resolves.toBe("failed");
+  });
+
+  it("signs in with the tokens of a default Supabase email link only after Supabase accepts them", async () => {
+    fake.auth.setSession
+      .mockResolvedValueOnce({ data: {}, error: null })
+      .mockResolvedValueOnce({ data: {}, error: new AuthError("invalid JWT", 401, "bad_jwt") })
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderProvider();
+    await expect(ctx.adoptLinkSession("at", "rt")).resolves.toBe("ok");
+    expect(fake.auth.setSession).toHaveBeenCalledWith({ access_token: "at", refresh_token: "rt" });
+    await expect(ctx.adoptLinkSession("forged", "rt")).resolves.toBe("invalid");
+    await expect(ctx.adoptLinkSession("at", "rt")).resolves.toBe("failed");
   });
 
   it("reports 'sent' for an unknown email so accounts can't be discovered", async () => {

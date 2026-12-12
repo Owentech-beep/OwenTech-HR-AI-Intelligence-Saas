@@ -152,21 +152,31 @@ message. Role dashboards come after M2, so every role currently lands on `/me`
 
 ## Supabase setup (once per project)
 
-The browser signs in with PKCE, so emailed links must use Supabase's `token_hash` format. In the Supabase
-dashboard:
+Required, in the Supabase dashboard:
 
 1. **Authentication → URL Configuration → Redirect URLs:** add `<APP_URL>/**` (dev: `http://localhost:5173/**`).
    Without it Supabase drops the `next` path and people land on the Site URL instead of their invitation.
-2. **Authentication → Email Templates → Invite user:** make the link
-   `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite">Accept the invitation</a>`
-3. **Authentication → Email Templates → Magic link:** make the link
-   `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email">Sign in</a>`
-4. **Authentication → Sign In / Providers → Email:** keep **Confirm email** on.
+2. **Authentication → Sign In / Providers → Email:** keep **Confirm email** on.
+
+The **default email templates work**: `/auth/confirm` accepts all three link formats.
+
+| Link format                                   | Comes from                             | How `/auth/confirm` handles it                                                                                                                                                                             |
+| --------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#access_token=…&refresh_token=…&type=invite` | Default **Invite user** template       | Supabase checks the tokens (`setSession`) before anything is saved; the tokens are removed from the address bar at once; ignored if someone is already signed in, so a link can't swap the account in use. |
+| `?code=…`                                     | Default **Magic link** template        | Exchanged automatically by the Supabase client (PKCE). Must be opened in the browser that asked for it.                                                                                                    |
+| `?token_hash=…&type=invite` / `&type=email`   | Custom templates (optional, see below) | Exchanged once with `verifyOtp`. Works on any device.                                                                                                                                                      |
+
+**Email templates can only be edited after setting up custom SMTP** (Authentication → Emails → SMTP
+Settings). Supabase's built-in email service is for testing only: it sends just to members of the
+project's Supabase team and only a few emails an hour. A custom SMTP provider (e.g. Resend, Brevo, Postmark)
+is needed before real customers are invited anyway. Once it is set up, these templates are recommended
+(magic links then also work across devices):
+
+- **Invite user:** `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite">Accept the invitation</a>`
+- **Magic link:** `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email">Sign in</a>`
 
 `{{ .RedirectTo }}` is always `<APP_URL>/auth/confirm?next=…` (built by the API and the web app), so the `&`
-is correct. Until the templates are changed, invite links arrive in an older format the app cannot use; the
-invitee sees "This link has expired or was already used" and can request a sign-in link from the invitation
-page instead.
+is correct.
 
 ## Rate limits
 

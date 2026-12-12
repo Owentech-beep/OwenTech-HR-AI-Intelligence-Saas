@@ -158,4 +158,4 @@ Open question from the review: is "Confirm email" on in Supabase Auth for each p
 
 **Invitation acceptance (added to M2 by Owen, 2026-12-12):** `/auth/confirm` + `/accept-invitation` pages,
 `GET /invitations/:id` preview (migration `0008`), lifecycle tests on all three layers. Reference and the
-one-time Supabase dashboard setup (redirect URLs, Invite and Magic link email templates): `docs/api.md`.
+one-time Supabase dashboard setup (redirect URLs; email templates optional until custom SMTP): `docs/api.md`.

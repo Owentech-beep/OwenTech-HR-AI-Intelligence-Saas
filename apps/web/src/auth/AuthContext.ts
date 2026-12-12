@@ -26,6 +26,11 @@ export interface AuthContextValue {
   sendMagicLink: (email: string, nextPath?: string) => Promise<MagicLinkResult>;
   /** Exchanges an emailed one-time `token_hash` for a session (used by /auth/confirm). */
   verifyEmailLink: (tokenHash: string, type: EmailLinkType) => Promise<VerifyLinkResult>;
+  /**
+   * Signs in with the tokens a default Supabase email link puts in the URL #hash (used by /auth/confirm).
+   * Supabase checks them on its server first, so made-up tokens are refused.
+   */
+  adoptLinkSession: (accessToken: string, refreshToken: string) => Promise<VerifyLinkResult>;
   signOut: () => Promise<void>;
 }
 
