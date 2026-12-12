@@ -69,6 +69,16 @@ export interface PlatformCompanyRecord extends CompanyRef {
 
 export type AcceptOutcome = "created" | "reactivated" | "already_member" | "already_accepted";
 
+export interface InvitationPreviewRecord {
+  invitationId: string;
+  companyName: string;
+  role: CompanyRole;
+  status: "pending" | "accepted" | "revoked" | "expired" | "unavailable";
+  expiresAt: Date;
+  acceptedByMe: boolean;
+  alreadyMember: boolean;
+}
+
 /** Queries allowed with identity only (no company selected). */
 export interface UserScope {
   readonly user: UserContext;
@@ -81,6 +91,11 @@ export interface UserScope {
     fullName: string | null;
     requestId: string;
   }): Promise<{ companyId: string; membershipId: string; outcome: AcceptOutcome }>;
+  /**
+   * The invitation as its invitee sees it (read-only). FORBIDDEN unless the caller's confirmed email is the
+   * invitation email; RESOURCE_NOT_FOUND for unknown ids.
+   */
+  previewInvitation(invitationId: string): Promise<InvitationPreviewRecord>;
   /** Platform-wide (company_id null) audit event, e.g. a tenant-mismatch attempt with no resolved company. */
   recordAudit(event: AuditEventInput): Promise<void>;
   platformListCompanies(requestId: string): Promise<PlatformCompanyRecord[]>;

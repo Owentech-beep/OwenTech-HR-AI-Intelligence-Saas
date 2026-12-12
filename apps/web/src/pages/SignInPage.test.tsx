@@ -36,7 +36,7 @@ describe("SignInPage", () => {
 
     submit("  thandi@example.test ");
 
-    expect(sendMagicLink).toHaveBeenCalledWith("thandi@example.test");
+    expect(sendMagicLink).toHaveBeenCalledWith("thandi@example.test", "/");
     expect(screen.getByRole("button", { name: "Sending link…" })).toBeDisabled();
 
     await act(async () => resolve("sent"));

@@ -81,6 +81,67 @@ describe.skipIf(!!reason)("M2 flows on Postgres (dev, rolled back)", () => {
     expect(company.body.id).toBe(s.coA.id);
   });
 
+  it("full invitation lifecycle on Postgres: invite → preview → accept → access, no reuse, no role choice", async () => {
+    const invitee = s.users.invitee;
+    const inv = await request(app)
+      .post("/api/v1/company/invitations")
+      .set("Authorization", await auth(s.users.aAdmin))
+      .send({ email: invitee.email, role: "hr_manager" });
+    expect(inv.status).toBe(201);
+    const id = inv.body.id as string;
+
+    const pre = await request(app)
+      .get(`/api/v1/invitations/${id}`)
+      .set("Authorization", await auth(invitee));
+    expect(pre.status).toBe(200);
+    expect(pre.body).toMatchObject({
+      invitationId: id,
+      companyName: s.coA.name,
+      role: "hr_manager",
+      status: "pending",
+      acceptedByMe: false,
+      alreadyMember: false,
+    });
+
+    const sneaky = await request(app)
+      .post("/api/v1/invitations/accept")
+      .set("Authorization", await auth(invitee))
+      .send({ invitationId: id, role: "company_admin" });
+    expect(sneaky.status).toBe(400);
+
+    const ok = await request(app)
+      .post("/api/v1/invitations/accept")
+      .set("Authorization", await auth(invitee))
+      .send({ invitationId: id });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ companyId: s.coA.id, outcome: "created" });
+
+    const again = await request(app)
+      .post("/api/v1/invitations/accept")
+      .set("Authorization", await auth(invitee))
+      .send({ invitationId: id });
+    expect(again.body.outcome).toBe("already_accepted");
+
+    const post = await request(app)
+      .get(`/api/v1/invitations/${id}`)
+      .set("Authorization", await auth(invitee));
+    expect(post.body).toMatchObject({ status: "accepted", acceptedByMe: true, alreadyMember: true });
+
+    const rows = await db.conn<{ role: string; status: string }[]>`
+      select role, status from public.company_memberships where user_id = ${invitee.id}`;
+    expect(rows).toEqual([{ role: "hr_manager", status: "active" }]);
+
+    const company = await request(app)
+      .get("/api/v1/company")
+      .set("Authorization", await auth(invitee));
+    expect(company.body.id).toBe(s.coA.id);
+    const other = await request(app)
+      .get("/api/v1/company")
+      .set("Authorization", await auth(invitee))
+      .set("x-company-id", s.coB.id);
+    expect(other.status).toBe(403);
+  });
+
   it("accept checks the CONFIRMED email in Supabase Auth, not the token's email claim", async () => {
     const adminAuth = await auth(s.users.aAdmin);
     const inv = await request(app)

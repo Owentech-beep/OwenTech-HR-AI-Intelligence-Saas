@@ -79,8 +79,17 @@ describe("rate limits on the API", () => {
     expect(mailer.sent).toHaveLength(2);
   });
 
-  it("limits invitation acceptance attempts per user", async () => {
-    const { app, auth } = await setup({ rateLimits: { acceptPerUser: { limit: 2, windowMs: 600_000 } } });
+  it("limits invitation look-ups and acceptance attempts per user (shared budget)", async () => {
+    const { app, auth } = await setup({
+      rateLimits: { invitationActionsPerUser: { limit: 3, windowMs: 600_000 } },
+    });
+    expect(
+      (
+        await request(app)
+          .get("/api/v1/invitations/6f1c0d2e-8a8b-4c43-9a51-0d6a1b8f4e11")
+          .set("Authorization", auth)
+      ).status,
+    ).toBe(404);
     const accept = () =>
       request(app)
         .post("/api/v1/invitations/accept")

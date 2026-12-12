@@ -2,10 +2,14 @@ import {
   API_V1,
   COMPANY_SELECTION_HEADER,
   errorEnvelopeSchema,
+  acceptInvitationResponseSchema,
   healthLiveSchema,
+  invitationPreviewSchema,
   meResponseSchema,
+  type AcceptInvitationResponse,
   type ErrorCode,
   type HealthLive,
+  type InvitationPreview,
   type MeResponse,
 } from "@owentech/shared";
 import { getSelectedCompanyId } from "./companySelection";
@@ -47,18 +51,40 @@ interface ResponseSchema<T> {
 }
 
 /** Typed GET against /api/v1. Validates success bodies with the shared schema and parses the error envelope. */
-export async function apiGet<T>(
+export function apiGet<T>(path: string, schema: ResponseSchema<T>, options: ApiRequestOptions): Promise<T> {
+  return apiRequest("GET", path, schema, options);
+}
+
+/** Typed POST with a JSON body. */
+export function apiPost<T>(
+  path: string,
+  body: unknown,
+  schema: ResponseSchema<T>,
+  options: ApiRequestOptions,
+): Promise<T> {
+  return apiRequest("POST", path, schema, options, body);
+}
+
+async function apiRequest<T>(
+  method: "GET" | "POST",
   path: string,
   schema: ResponseSchema<T>,
   { accessToken, companyId = getSelectedCompanyId(), signal }: ApiRequestOptions,
+  requestBody?: unknown,
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
     Authorization: `Bearer ${accessToken}`,
   };
   if (companyId) headers[COMPANY_SELECTION_HEADER] = companyId;
+  if (requestBody !== undefined) headers["Content-Type"] = "application/json";
 
-  const res = await fetch(`${API_URL}${API_V1}${path}`, { headers, signal });
+  const res = await fetch(`${API_URL}${API_V1}${path}`, {
+    method,
+    headers,
+    signal,
+    body: requestBody === undefined ? undefined : JSON.stringify(requestBody),
+  });
   const body: unknown = await res.json().catch(() => null);
 
   if (!res.ok) {
@@ -79,4 +105,26 @@ export async function apiGet<T>(
 
 export function fetchMe(options: ApiRequestOptions): Promise<MeResponse> {
   return apiGet("/me", meResponseSchema, options);
+}
+
+/** What the invitation is for and its state. Identity level: never sends a company selection. */
+export function fetchInvitationPreview(
+  invitationId: string,
+  options: Omit<ApiRequestOptions, "companyId">,
+): Promise<InvitationPreview> {
+  return apiGet(`/invitations/${encodeURIComponent(invitationId)}`, invitationPreviewSchema, {
+    ...options,
+    companyId: null,
+  });
+}
+
+/** Accept by id only: the role and company come from the invitation on the server. */
+export function acceptInvitation(
+  invitationId: string,
+  options: Omit<ApiRequestOptions, "companyId">,
+): Promise<AcceptInvitationResponse> {
+  return apiPost("/invitations/accept", { invitationId }, acceptInvitationResponseSchema, {
+    ...options,
+    companyId: null,
+  });
 }

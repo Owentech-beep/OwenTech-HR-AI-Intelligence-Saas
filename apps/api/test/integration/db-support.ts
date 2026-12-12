@@ -143,6 +143,7 @@ export async function seedTwoCompanies(conn: Conn) {
   const platformOwner = await mkUser("owner");
   const loner = await mkUser("loner");
   const unconfirmed = await mkUser("unconfirmed", { confirmed: false });
+  const invitee = await mkUser("invitee");
 
   const aAdminMem = await mkMember(coA.id, aAdmin.id, "company_admin");
   const aEmpMem = await mkMember(coA.id, aEmployee.id, "employee");
@@ -163,7 +164,7 @@ export async function seedTwoCompanies(conn: Conn) {
   return {
     coA,
     coB,
-    users: { aAdmin, aEmployee, bAdmin, platformOwner, loner, unconfirmed },
+    users: { aAdmin, aEmployee, bAdmin, platformOwner, loner, unconfirmed, invitee },
     memberships: { aAdmin: aAdminMem, aEmployee: aEmpMem, bAdmin: bAdminMem },
     invitations: { a: aInvite, b: bInvite, bEmail: bInviteEmail },
   };

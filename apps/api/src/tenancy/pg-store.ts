@@ -9,6 +9,7 @@ import type {
   AcceptOutcome,
   CompanyRecord,
   DataStore,
+  InvitationPreviewRecord,
   InvitationRecord,
   MemberRecord,
   PlatformCompanyRecord,
@@ -328,6 +329,36 @@ function userScope(tx: Executor, user: UserContext): UserScope {
       const r = rows[0];
       if (!r) throw new AppError("RESOURCE_NOT_FOUND", "The requested resource was not found.");
       return { companyId: r.company_id, membershipId: r.membership_id, outcome: r.outcome };
+    },
+
+    async previewInvitation(invitationId) {
+      const rows = await guard(
+        rawRows<{
+          invitation_id: string;
+          company_name: string;
+          role: InvitationPreviewRecord["role"];
+          status: InvitationPreviewRecord["status"];
+          expires_at: string;
+          accepted_by_me: boolean;
+          already_member: boolean;
+        }>(
+          tx,
+          sql`select invitation_id, company_name, role, status, to_jsonb(expires_at) #>> '{}' as expires_at,
+                     accepted_by_me, already_member
+              from app.invitation_preview(${invitationId}::uuid)`,
+        ),
+      );
+      const r = rows[0];
+      if (!r) throw new AppError("RESOURCE_NOT_FOUND", "The requested resource was not found.");
+      return {
+        invitationId: r.invitation_id,
+        companyName: r.company_name,
+        role: r.role,
+        status: r.status,
+        expiresAt: iso(r.expires_at),
+        acceptedByMe: r.accepted_by_me === true,
+        alreadyMember: r.already_member === true,
+      };
     },
 
     async recordAudit(event) {

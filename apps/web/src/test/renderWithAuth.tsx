@@ -20,6 +20,7 @@ export function fakeAuth(overrides: Partial<AuthContextValue> = {}): AuthContext
     user: { id: IDS.user, email: "thandi@example.test" },
     getAccessToken: vi.fn().mockResolvedValue("test-access-token"),
     sendMagicLink: vi.fn().mockResolvedValue("sent"),
+    verifyEmailLink: vi.fn().mockResolvedValue("ok"),
     signOut: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };

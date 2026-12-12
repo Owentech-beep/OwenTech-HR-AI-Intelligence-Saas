@@ -20,8 +20,8 @@ export interface RateLimitSettings {
   user: RateRule;
   /** POST /company/invitations, per company (each one can send an email and create an auth user). */
   invitationsPerCompany: RateRule;
-  /** POST /invitations/accept, per user. */
-  acceptPerUser: RateRule;
+  /** GET /invitations/:id and POST /invitations/accept together, per user. */
+  invitationActionsPerUser: RateRule;
   /** Tenant-mismatch audit rows per user; further mismatches are still rejected, just not audited again. */
   mismatchAuditsPerUser: RateRule;
 }
@@ -32,7 +32,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   ip: { limit: 300, windowMs: MINUTE },
   user: { limit: 120, windowMs: MINUTE },
   invitationsPerCompany: { limit: 100, windowMs: 60 * MINUTE },
-  acceptPerUser: { limit: 10, windowMs: 10 * MINUTE },
+  invitationActionsPerUser: { limit: 30, windowMs: 10 * MINUTE },
   mismatchAuditsPerUser: { limit: 20, windowMs: 10 * MINUTE },
 };
 
@@ -102,7 +102,7 @@ export interface RateLimiters {
   ip: RequestHandler;
   user: RequestHandler;
   invitations: RequestHandler;
-  accept: RequestHandler;
+  invitationActions: RequestHandler;
   mismatchAudits: WindowCounter;
 }
 
@@ -118,8 +118,8 @@ export function createRateLimiters(
       new WindowCounter(s.invitationsPerCompany, now),
       (req) => req.tenant && `company:${req.tenant.companyId}`,
     ),
-    accept: rateLimit(
-      new WindowCounter(s.acceptPerUser, now),
+    invitationActions: rateLimit(
+      new WindowCounter(s.invitationActionsPerUser, now),
       (req) => req.auth && `user:${req.auth.userId}`,
     ),
     mismatchAudits: new WindowCounter(s.mismatchAuditsPerUser, now),

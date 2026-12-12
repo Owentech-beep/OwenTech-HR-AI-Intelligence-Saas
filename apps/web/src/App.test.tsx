@@ -45,6 +45,22 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
   });
 
+  it("shows the invitation page to signed-out visitors instead of redirecting them", () => {
+    renderWithAuth(<App />, {
+      auth: signedOut(),
+      path: "/accept-invitation?invitationId=6f1c0d2e-8a8b-4c43-9a51-0d6a1b8f4e11",
+    });
+    expect(screen.getByRole("heading", { name: "You’ve been invited" })).toBeInTheDocument();
+  });
+
+  it("routes emailed links to the confirm handler", () => {
+    renderWithAuth(<App />, {
+      auth: fakeAuth({ status: "loading", user: null }),
+      path: "/auth/confirm?next=%2F",
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Confirming your link…");
+  });
+
   it("shows a session check while auth is loading", () => {
     renderWithAuth(<App />, { auth: fakeAuth({ status: "loading", user: null }), path: "/me" });
     expect(screen.getByRole("status")).toHaveTextContent("Checking your session…");

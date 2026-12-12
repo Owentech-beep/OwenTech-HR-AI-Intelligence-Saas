@@ -17,6 +17,7 @@ const fake = vi.hoisted(() => {
     }),
     getSession: vi.fn(),
     signInWithOtp: vi.fn(),
+    verifyOtp: vi.fn(),
     signOut: vi.fn(),
   };
   return { state, auth, configured: { value: true } };
@@ -79,14 +80,50 @@ describe("AuthProvider", () => {
     await expect(ctx.getAccessToken()).resolves.toBe("tok-abc");
   });
 
-  it("requests a magic link back to this origin without creating accounts", async () => {
+  it("requests a magic link via /auth/confirm on this origin without creating accounts", async () => {
     fake.auth.signInWithOtp.mockResolvedValue({ data: {}, error: null });
     renderProvider();
     await expect(ctx.sendMagicLink("thandi@example.test")).resolves.toBe("sent");
     expect(fake.auth.signInWithOtp).toHaveBeenCalledWith({
       email: "thandi@example.test",
-      options: { emailRedirectTo: window.location.origin, shouldCreateUser: false },
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/confirm?next=%2F`,
+        shouldCreateUser: false,
+      },
     });
+  });
+
+  it("carries a same-site next path in the magic link, and drops an off-site one", async () => {
+    fake.auth.signInWithOtp.mockResolvedValue({ data: {}, error: null });
+    renderProvider();
+    await ctx.sendMagicLink("thandi@example.test", "/accept-invitation?invitationId=abc");
+    await ctx.sendMagicLink("thandi@example.test", "//evil.example");
+    const redirects = fake.auth.signInWithOtp.mock.calls.map(
+      (c) => new URL((c[0] as { options: { emailRedirectTo: string } }).options.emailRedirectTo),
+    );
+    expect(redirects[0]!.searchParams.get("next")).toBe("/accept-invitation?invitationId=abc");
+    expect(redirects[1]!.searchParams.get("next")).toBe("/");
+  });
+
+  it("verifies an emailed token_hash (magiclink is sent as the 'email' type)", async () => {
+    fake.auth.verifyOtp.mockResolvedValue({ data: {}, error: null });
+    renderProvider();
+    await expect(ctx.verifyEmailLink("hash-1", "invite")).resolves.toBe("ok");
+    await expect(ctx.verifyEmailLink("hash-2", "magiclink")).resolves.toBe("ok");
+    expect(fake.auth.verifyOtp).toHaveBeenNthCalledWith(1, { token_hash: "hash-1", type: "invite" });
+    expect(fake.auth.verifyOtp).toHaveBeenNthCalledWith(2, { token_hash: "hash-2", type: "email" });
+  });
+
+  it("reports expired/used links as 'invalid' and network trouble as 'failed'", async () => {
+    fake.auth.verifyOtp
+      .mockResolvedValueOnce({
+        data: {},
+        error: new AuthError("Token has expired or is invalid", 403, "otp_expired"),
+      })
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderProvider();
+    await expect(ctx.verifyEmailLink("old", "invite")).resolves.toBe("invalid");
+    await expect(ctx.verifyEmailLink("x", "invite")).resolves.toBe("failed");
   });
 
   it("reports 'sent' for an unknown email so accounts can't be discovered", async () => {

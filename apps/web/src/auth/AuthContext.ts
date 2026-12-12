@@ -10,12 +10,22 @@ export interface AuthUser {
 /** Result of asking for a magic link. Deliberately doesn't say whether the email has an account. */
 export type MagicLinkResult = "sent" | "failed";
 
+/** Email link types /auth/confirm accepts (Supabase `verifyOtp` types for invite and magic-link emails). */
+export const EMAIL_LINK_TYPES = ["invite", "email", "magiclink"] as const;
+export type EmailLinkType = (typeof EMAIL_LINK_TYPES)[number];
+
+/** `invalid`: the link is expired, already used or malformed. `failed`: network/server trouble, try again. */
+export type VerifyLinkResult = "ok" | "invalid" | "failed";
+
 export interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
   /** Current access token (refreshed by Supabase when needed), or null when signed out. */
   getAccessToken: () => Promise<string | null>;
-  sendMagicLink: (email: string) => Promise<MagicLinkResult>;
+  /** `nextPath` is where the emailed link lands after sign-in (same-site paths only). Defaults to `/`. */
+  sendMagicLink: (email: string, nextPath?: string) => Promise<MagicLinkResult>;
+  /** Exchanges an emailed one-time `token_hash` for a session (used by /auth/confirm). */
+  verifyEmailLink: (tokenHash: string, type: EmailLinkType) => Promise<VerifyLinkResult>;
   signOut: () => Promise<void>;
 }
 

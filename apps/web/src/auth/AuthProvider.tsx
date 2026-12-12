@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { isAuthRetryableFetchError, type AuthError, type Session } from "@supabase/supabase-js";
 import { getSupabase } from "../lib/supabase";
 import { clearSelectedCompanyId } from "../lib/companySelection";
-import { AuthContext, type AuthContextValue, type AuthStatus, type MagicLinkResult } from "./AuthContext";
+import { authConfirmUrl } from "../lib/safeRedirect";
+import {
+  AuthContext,
+  type AuthContextValue,
+  type AuthStatus,
+  type EmailLinkType,
+  type MagicLinkResult,
+  type VerifyLinkResult,
+} from "./AuthContext";
 
 /**
  * Only transient problems (network, rate limit, server error) are shown as failures. Anything else
@@ -44,13 +52,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [supabase]);
 
   const sendMagicLink = useCallback(
-    async (email: string): Promise<MagicLinkResult> => {
+    async (email: string, nextPath = "/"): Promise<MagicLinkResult> => {
       if (!supabase) return "failed";
       try {
         const { error } = await supabase.auth.signInWithOtp({
           email,
           options: {
-            emailRedirectTo: window.location.origin,
+            // Lands on /auth/confirm, which verifies the link and continues to `nextPath` (same-site only).
+            emailRedirectTo: authConfirmUrl(window.location.origin, nextPath),
             // People join through company invitations; sign-in never creates accounts.
             shouldCreateUser: false,
           },
@@ -59,6 +68,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Log the error code only — never the email address.
         console.warn("Magic link request failed", error.code ?? error.status);
         return isTransient(error) ? "failed" : "sent";
+      } catch {
+        return "failed";
+      }
+    },
+    [supabase],
+  );
+
+  const verifyEmailLink = useCallback(
+    async (tokenHash: string, type: EmailLinkType): Promise<VerifyLinkResult> => {
+      if (!supabase) return "failed";
+      try {
+        // "magiclink" is Supabase's older name for the "email" type.
+        const { error } = await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: type === "magiclink" ? "email" : type,
+        });
+        if (!error) return "ok";
+        console.warn("Email link verification failed", error.code ?? error.status);
+        return isTransient(error) ? "failed" : "invalid";
       } catch {
         return "failed";
       }
@@ -80,9 +108,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: session ? { id: session.user.id, email: session.user.email ?? null } : null,
       getAccessToken,
       sendMagicLink,
+      verifyEmailLink,
       signOut,
     }),
-    [status, session, getAccessToken, sendMagicLink, signOut],
+    [status, session, getAccessToken, sendMagicLink, verifyEmailLink, signOut],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

@@ -18,6 +18,16 @@ export class InviteDeliveryError extends Error {
   }
 }
 
+/**
+ * Where the invite (or magic-link) email sends the person: the web app's /auth/confirm handler, which
+ * verifies the one-time token and then opens the accept page (docs/api.md, "Supabase setup"). The email
+ * template appends `&token_hash=…&type=…`, so this URL always carries a query string.
+ */
+export function invitationRedirectUrl(appUrl: string, invitationId: string): string {
+  const next = `/accept-invitation?invitationId=${encodeURIComponent(invitationId)}`;
+  return `${appUrl.replace(/\/+$/, "")}/auth/confirm?next=${encodeURIComponent(next)}`;
+}
+
 /** Server-only: uses SUPABASE_SERVICE_ROLE_KEY for the Auth Admin API and nothing else. */
 export function createSupabaseInviteMailer(opts: {
   supabaseUrl: string;
@@ -30,7 +40,7 @@ export function createSupabaseInviteMailer(opts: {
 
   return {
     async sendInvite({ email, invitationId }) {
-      const redirectTo = `${opts.appUrl.replace(/\/+$/, "")}/accept-invitation?invitationId=${encodeURIComponent(invitationId)}`;
+      const redirectTo = invitationRedirectUrl(opts.appUrl, invitationId);
       const { error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
       if (!error) return "sent";
       // An existing Supabase user can't be "invited" again: send them a magic sign-in link to the same

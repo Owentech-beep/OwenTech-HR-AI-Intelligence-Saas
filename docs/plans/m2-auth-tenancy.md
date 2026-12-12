@@ -154,5 +154,8 @@ privilege checks on the dev database. **No High findings.**
    same pooler string with user `app_api_login.<project-ref>` and the new password.
 3. `npm run dev`: the API logs a warning at startup if it is still on a role that bypasses RLS.
 
-Open questions from the review: is "Confirm email" on in Supabase Auth for each project; should the invitation
-accept page (`/accept-invitation`) be built in M2 (invite emails link to it, the web app has no such page yet).
+Open question from the review: is "Confirm email" on in Supabase Auth for each project (it should be).
+
+**Invitation acceptance (added to M2 by Owen, 2026-12-12):** `/auth/confirm` + `/accept-invitation` pages,
+`GET /invitations/:id` preview (migration `0008`), lifecycle tests on all three layers. Reference and the
+one-time Supabase dashboard setup (redirect URLs, Invite and Magic link email templates): `docs/api.md`.

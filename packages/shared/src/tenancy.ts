@@ -106,7 +106,46 @@ export const createInvitationRequestSchema = z
   .strict();
 export type CreateInvitationRequest = z.infer<typeof createInvitationRequestSchema>;
 
+/**
+ * The ONLY input to accepting an invitation. `.strict()` rejects anything else (role, companyId…): the role
+ * and company always come from the invitation row on the server.
+ */
 export const acceptInvitationRequestSchema = z.object({ invitationId: z.uuid() }).strict();
+
+export const ACCEPT_OUTCOMES = ["created", "reactivated", "already_member", "already_accepted"] as const;
+export const acceptInvitationResponseSchema = z.object({
+  companyId: z.uuid(),
+  membershipId: z.uuid(),
+  outcome: z.enum(ACCEPT_OUTCOMES),
+});
+export type AcceptInvitationResponse = z.infer<typeof acceptInvitationResponseSchema>;
+
+/**
+ * What the accept page shows. `status` is the effective state: `expired` also covers a pending invitation
+ * past its expiry, and `unavailable` means the company is suspended or cancelled.
+ */
+export const INVITATION_PREVIEW_STATUSES = [
+  "pending",
+  "accepted",
+  "revoked",
+  "expired",
+  "unavailable",
+] as const;
+export const invitationPreviewStatusSchema = z.enum(INVITATION_PREVIEW_STATUSES);
+export type InvitationPreviewStatus = z.infer<typeof invitationPreviewStatusSchema>;
+
+export const invitationPreviewSchema = z.object({
+  invitationId: z.uuid(),
+  companyName: z.string(),
+  role: companyRoleSchema,
+  status: invitationPreviewStatusSchema,
+  expiresAt: z.string(),
+  /** This invitation was already accepted by the caller (re-opening the link is harmless). */
+  acceptedByMe: z.boolean(),
+  /** The caller is already an active member of the company (accepting won't change their role). */
+  alreadyMember: z.boolean(),
+});
+export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
 
 export const updateMemberRequestSchema = z
   .object({

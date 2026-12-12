@@ -68,7 +68,13 @@ export function tenancyRouter(
     res.json(await service.getMe(requireAuth(req)));
   });
 
-  r.post("/invitations/accept", ...auth, limits.accept, async (req, res) => {
+  // Invitation acceptance (docs/api.md). Identity level: the invitee has no membership yet.
+  r.get("/invitations/:invitationId", ...auth, limits.invitationActions, async (req, res) => {
+    const id = pathId(req, "invitationId");
+    res.json(await service.previewInvitation(requireAuth(req), id));
+  });
+
+  r.post("/invitations/accept", ...auth, limits.invitationActions, async (req, res) => {
     const body = acceptInvitationRequestSchema.parse(req.body ?? {});
     res.json(
       await service.acceptInvitation(requireAuth(req), body.invitationId.toLowerCase(), req.requestId),

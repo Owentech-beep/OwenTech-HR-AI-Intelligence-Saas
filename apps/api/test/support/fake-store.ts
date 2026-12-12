@@ -5,6 +5,7 @@ import { AppError } from "../../src/lib/app-error";
 import type {
   CompanyRecord,
   DataStore,
+  InvitationPreviewRecord,
   InvitationRecord,
   MemberRecord,
   PlatformCompanyRecord,
@@ -50,6 +51,8 @@ interface State {
   invitations: Invitation[];
   platformAdmins: string[];
   audit: AuditRow[];
+  /** Stand-in for Supabase's auth.users: the email Auth knows and whether it has been confirmed. */
+  authUsers: { id: string; email: string; confirmed: boolean }[];
 }
 
 const notFound = () => new AppError("RESOURCE_NOT_FOUND", "The requested resource was not found.");
@@ -62,6 +65,7 @@ export class FakeDataStore implements DataStore {
     invitations: [],
     platformAdmins: [],
     audit: [],
+    authUsers: [],
   };
 
   // ── Seeding helpers (tests only) ──
@@ -79,10 +83,22 @@ export class FakeDataStore implements DataStore {
     this.state.companies.push(company);
     return company;
   }
-  addUser(email: string, fullName: string | null = null) {
+  addUser(email: string, fullName: string | null = null, { confirmed = true } = {}) {
     const p = { id: randomUUID(), email: email.toLowerCase(), fullName };
     this.state.profiles.push(p);
+    this.state.authUsers.push({ id: p.id, email: p.email, confirmed });
     return p;
+  }
+  /** Supabase Auth only (no profile yet), like someone who signed in but never called /me. */
+  addAuthUser(email: string, { confirmed = true } = {}) {
+    const u = { id: randomUUID(), email: email.toLowerCase(), confirmed };
+    this.state.authUsers.push(u);
+    return { id: u.id, email: u.email };
+  }
+  /** Mirrors 0006/0008: the caller's CONFIRMED email from auth.users, never the token's claim. */
+  confirmedEmail(userId: string): string | null {
+    const u = this.state.authUsers.find((x) => x.id === userId);
+    return u && u.confirmed ? u.email : null;
   }
   addMembership(
     companyId: string,
@@ -183,7 +199,7 @@ export class FakeDataStore implements DataStore {
       async isPlatformAdmin() {
         return self.state.platformAdmins.includes(uid);
       },
-      async acceptInvitation({ invitationId, email, fullName }) {
+      async acceptInvitation({ invitationId, fullName }) {
         const inv = self.state.invitations.find((i) => i.id === invitationId);
         if (!inv) throw notFound();
         if (inv.status === "accepted" && inv.acceptedBy === uid) {
@@ -191,7 +207,10 @@ export class FakeDataStore implements DataStore {
           return { companyId: inv.companyId, membershipId: m.id, outcome: "already_accepted" as const };
         }
         if (inv.status !== "pending" || inv.expiresAt <= new Date()) throw notFound();
-        if (inv.email !== email.toLowerCase()) {
+        const company = self.state.companies.find((c) => c.id === inv.companyId);
+        if (!company || !["trial", "active"].includes(company.status)) throw notFound();
+        const email = self.confirmedEmail(uid);
+        if (!email || inv.email !== email) {
           throw new AppError("FORBIDDEN", "This invitation was sent to a different email address.");
         }
         await scope.upsertOwnProfile({ email, fullName });
@@ -216,6 +235,34 @@ export class FakeDataStore implements DataStore {
           metadataJson: { invitationId: inv.id, role: m.role, outcome },
         });
         return { companyId: inv.companyId, membershipId: m.id, outcome };
+      },
+      async previewInvitation(invitationId): Promise<InvitationPreviewRecord> {
+        const inv = self.state.invitations.find((i) => i.id === invitationId);
+        if (!inv) throw notFound();
+        const email = self.confirmedEmail(uid);
+        if (!email || inv.email !== email) {
+          throw new AppError("FORBIDDEN", "This invitation was sent to a different email address.");
+        }
+        const company = self.state.companies.find((c) => c.id === inv.companyId)!;
+        const status: InvitationPreviewRecord["status"] =
+          inv.status === "accepted" || inv.status === "revoked"
+            ? inv.status
+            : inv.status === "expired" || inv.expiresAt <= new Date()
+              ? "expired"
+              : ["trial", "active"].includes(company.status)
+                ? "pending"
+                : "unavailable";
+        return {
+          invitationId: inv.id,
+          companyName: company.name,
+          role: inv.role,
+          status,
+          expiresAt: inv.expiresAt,
+          acceptedByMe: inv.acceptedBy === uid,
+          alreadyMember: self.state.memberships.some(
+            (m) => m.companyId === inv.companyId && m.userId === uid && m.status === "active",
+          ),
+        };
       },
       async recordAudit(event) {
         self.state.audit.push({ ...prepareAuditEvent(event), companyId: null, actorUserId: uid });

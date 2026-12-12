@@ -344,6 +344,74 @@ describe.skipIf(!!reason)("RLS (dev database, rolled back)", () => {
       }
     });
 
+    it("invitation_preview shows the invitee the exact state, and nobody else anything", async () => {
+      const [inv] = await db.conn<{ id: string }[]>`
+        insert into public.company_invitations (company_id, email, role, expires_at)
+        values (${s.coA.id}, ${s.users.invitee.email}, 'line_manager', now() + interval '1 day') returning id`;
+      const id = inv!.id;
+      const previewAs = async (userId: string) => {
+        await db.asApi(null, userId);
+        try {
+          const [r] = await db.conn<
+            {
+              status: string;
+              company_name: string;
+              role: string;
+              accepted_by_me: boolean;
+              already_member: boolean;
+            }[]
+          >`select status, company_name, role, accepted_by_me, already_member from app.invitation_preview(${id})`;
+          return r!;
+        } finally {
+          await db.resetContext();
+        }
+      };
+
+      expect(await previewAs(s.users.invitee.id)).toEqual({
+        status: "pending",
+        company_name: s.coA.name,
+        role: "line_manager",
+        accepted_by_me: false,
+        already_member: false,
+      });
+      await db.conn`update public.company_invitations set expires_at = now() - interval '1 minute' where id = ${id}`;
+      expect((await previewAs(s.users.invitee.id)).status).toBe("expired");
+      await db.conn`update public.company_invitations set expires_at = now() + interval '1 day', status = 'revoked' where id = ${id}`;
+      expect((await previewAs(s.users.invitee.id)).status).toBe("revoked");
+      await db.conn`update public.company_invitations set status = 'pending' where id = ${id}`;
+      await db.conn`update public.companies set status = 'suspended' where id = ${s.coA.id}`;
+      try {
+        expect((await previewAs(s.users.invitee.id)).status).toBe("unavailable");
+      } finally {
+        await db.conn`update public.companies set status = 'active' where id = ${s.coA.id}`;
+      }
+
+      // Another user (even a Company A admin), an unconfirmed address, an unknown id.
+      for (const [userId, code] of [
+        [s.users.aAdmin.id, "OTEM1"],
+        [s.users.unconfirmed.id, "OTEM1"],
+      ] as const) {
+        await db.asApi(null, userId);
+        try {
+          expect(await db.attempt(() => db.conn`select * from app.invitation_preview(${id})`)).toEqual({
+            ok: false,
+            code,
+          });
+        } finally {
+          await db.resetContext();
+        }
+      }
+      await db.asApi(null, s.users.invitee.id);
+      try {
+        expect(
+          await db.attempt(() => db.conn`select * from app.invitation_preview(gen_random_uuid())`),
+        ).toEqual({ ok: false, code: "OTNF1" });
+      } finally {
+        await db.resetContext();
+      }
+      await db.conn`delete from public.company_invitations where id = ${id}`;
+    });
+
     it("all functions fail closed without a user context (OTUN1)", async () => {
       await db.asApi(null, null);
       try {
@@ -356,6 +424,9 @@ describe.skipIf(!!reason)("RLS (dev database, rolled back)", () => {
             () =>
               db.conn`select * from app.accept_invitation(${s.invitations.b}, ${s.invitations.bEmail}, null, 'it')`,
           ),
+        ).toEqual({ ok: false, code: "OTUN1" });
+        expect(
+          await db.attempt(() => db.conn`select * from app.invitation_preview(${s.invitations.b})`),
         ).toEqual({ ok: false, code: "OTUN1" });
         expect(await db.conn`select * from app.my_memberships()`).toHaveLength(0);
       } finally {

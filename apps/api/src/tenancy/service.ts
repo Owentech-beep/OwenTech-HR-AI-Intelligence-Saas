@@ -6,6 +6,7 @@ import {
   type CreateCompanyRequest,
   type CreateInvitationRequest,
   type Invitation,
+  type InvitationPreview,
   type Member,
   type MeResponse,
   type UpdateCompanyRequest,
@@ -296,13 +297,27 @@ export function createTenancyService(deps: TenancyServiceDeps) {
       });
     },
 
+    /** Read-only view for the accept page. Only the invitee (confirmed email) may see it. */
+    async previewInvitation(user: AuthUser, invitationId: string): Promise<InvitationPreview> {
+      const p = await store.asUser({ userId: user.userId }, (s) => s.previewInvitation(invitationId));
+      return {
+        invitationId: p.invitationId,
+        companyName: p.companyName,
+        role: p.role,
+        status: p.status,
+        expiresAt: p.expiresAt.toISOString(),
+        acceptedByMe: p.acceptedByMe,
+        alreadyMember: p.alreadyMember,
+      };
+    },
+
+    /**
+     * Joins the invitation's company with the invitation's role. The database checks the caller's CONFIRMED
+     * email in Supabase Auth (migration 0006); the token's email claim is passed along but not trusted.
+     */
     async acceptInvitation(user: AuthUser, invitationId: string, requestId: string) {
-      if (!user.email) {
-        throw new AppError("FORBIDDEN", "This invitation was sent to a different email address.");
-      }
-      const email = user.email;
       return store.asUser({ userId: user.userId }, (s) =>
-        s.acceptInvitation({ invitationId, email, fullName: user.fullName, requestId }),
+        s.acceptInvitation({ invitationId, email: user.email ?? "", fullName: user.fullName, requestId }),
       );
     },
 

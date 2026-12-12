@@ -1,26 +1,15 @@
 import { useEffect, useState } from "react";
-import {
-  BLOCKED_COMPANY_STATUSES,
-  ErrorCode,
-  type CompanyRole,
-  type CompanyStatus,
-  type MeResponse,
-} from "@owentech/shared";
+import { useLocation } from "react-router";
+import { BLOCKED_COMPANY_STATUSES, ErrorCode, type CompanyStatus, type MeResponse } from "@owentech/shared";
 import { useAuth } from "../auth/AuthContext";
 import { CompanySwitcher } from "../components/CompanySwitcher";
 import { Notice } from "../components/Notice";
 import { ApiError, fetchMe } from "../lib/api";
 import { clearSelectedCompanyId, getSelectedCompanyId, setSelectedCompanyId } from "../lib/companySelection";
+import { readFlash } from "../lib/landing";
+import { ROLE_LABEL } from "../lib/roles";
 
 type LoadState = { kind: "loading" } | { kind: "error"; error: unknown } | { kind: "ready"; me: MeResponse };
-
-/** Display labels only — what each role may do is decided by the API. */
-const ROLE_LABEL: Record<CompanyRole, string> = {
-  company_admin: "Company admin",
-  hr_manager: "HR manager",
-  line_manager: "Line manager",
-  employee: "Employee",
-};
 
 const STATUS_STYLE: Record<CompanyStatus, { label: string; className: string }> = {
   trial: { label: "Trial", className: "bg-brand-50 text-brand-700" },
@@ -68,6 +57,7 @@ function errorCopy(error: unknown): { title: string; body: string; signInAgain?:
 
 export function MePage() {
   const { getAccessToken, signOut } = useAuth();
+  const flash = readFlash(useLocation().state);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedCompanyId, setSelected] = useState<string | null>(() => getSelectedCompanyId());
@@ -153,6 +143,12 @@ export function MePage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
+
+      {flash ? (
+        <Notice tone="success" title={flash.title}>
+          {flash.body}
+        </Notice>
+      ) : null}
 
       <section
         aria-labelledby="profile-heading"
