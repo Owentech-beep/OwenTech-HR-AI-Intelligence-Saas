@@ -188,8 +188,8 @@ describe("App", () => {
 
     it("shows a coming-soon page for areas built in later milestones", async () => {
       stubApi();
-      renderWithAuth(<App />, { path: "/requests" });
-      expect(await screen.findByRole("heading", { level: 1, name: "HR requests" })).toBeInTheDocument();
+      renderWithAuth(<App />, { path: "/usage" });
+      expect(await screen.findByRole("heading", { level: 1, name: "Usage" })).toBeInTheDocument();
       expect(screen.getByText("Coming soon")).toBeInTheDocument();
     });
   });

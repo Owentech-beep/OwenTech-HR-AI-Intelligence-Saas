@@ -40,6 +40,7 @@ export interface ResolvedMembership {
 export interface CompanyRecord extends CompanyRef {
   planCode: string | null;
   hrManagersCanInvite: boolean;
+  hrRequestEmails: boolean;
 }
 
 export interface MemberRecord {
@@ -123,6 +124,7 @@ export interface TenantScope {
     name?: string;
     timezone?: string;
     hrManagersCanInvite?: boolean;
+    hrRequestEmails?: boolean;
   }): Promise<CompanyRecord | null>;
   listMembers(): Promise<MemberRecord[]>;
   /** Locks (FOR UPDATE, id order) and returns the ids of all active company admins. */

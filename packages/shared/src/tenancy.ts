@@ -58,6 +58,8 @@ export type MeResponse = z.infer<typeof meResponseSchema>;
 export const companyResponseSchema = companySummarySchema.extend({
   planCode: z.string().nullable(),
   hrManagersCanInvite: z.boolean(),
+  /** M6: email HR and employees about HR requests (company admins change it). */
+  hrRequestEmails: z.boolean(),
 });
 export type CompanyResponse = z.infer<typeof companyResponseSchema>;
 
@@ -90,6 +92,7 @@ export const updateCompanyRequestSchema = z
     name: companyNameSchema.optional(),
     timezone: timezoneSchema.optional(),
     hrManagersCanInvite: z.boolean().optional(),
+    hrRequestEmails: z.boolean().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "Provide at least one field.");

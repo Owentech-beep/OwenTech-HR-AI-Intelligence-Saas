@@ -14,6 +14,8 @@ import type { KnowledgeService } from "./knowledge/service";
 import { plansRouter, type PlansStore } from "./plans/plans";
 import { assistantRouter } from "./routes/assistant";
 import type { AssistantService } from "./assistant/service";
+import { requestsRouter } from "./routes/requests";
+import type { RequestService } from "./requests/service";
 
 export interface AppDeps {
   env: Pick<Env, "APP_URL" | "NODE_ENV">;
@@ -25,6 +27,8 @@ export interface AppDeps {
   knowledge?: KnowledgeService;
   /** M5 HR assistant routes (need `tenancy`). */
   assistant?: AssistantService;
+  /** M6 HR request routes (need `tenancy`). */
+  requests?: RequestService;
   /** Public price list for the marketing site (GET /plans). */
   plans?: PlansStore;
   /** Overrides for the default rate limits (tests). The limits themselves are always on. */
@@ -41,6 +45,7 @@ export function createApp({
   tenancy,
   knowledge,
   assistant,
+  requests,
   plans,
   rateLimits,
   now,
@@ -92,6 +97,20 @@ export function createApp({
           verifier: tenancy.verifier,
           tenancyStore: tenancy.store,
           service: assistant,
+          logger: tenancy.logger,
+        },
+        limiters,
+      ),
+    );
+  }
+  if (tenancy && requests) {
+    app.use(
+      API_V1,
+      requestsRouter(
+        {
+          verifier: tenancy.verifier,
+          tenancyStore: tenancy.store,
+          service: requests,
           logger: tenancy.logger,
         },
         limiters,

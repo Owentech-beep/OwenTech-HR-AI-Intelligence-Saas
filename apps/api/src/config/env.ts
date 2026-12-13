@@ -57,7 +57,7 @@ const envSchema = z.object({
   VOYAGE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
   /** Cosine similarity a passage needs to count as relevant (calibrated with `npm run knowledge:spot-check`). */
   KNOWLEDGE_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.35),
-  // M5 — HR assistant (ADR-005, M5 plan §5). Server-only key, added by Owen near launch: without it the API
+  // M5 â€” HR assistant (ADR-005, M5 plan Â§5). Server-only key, added by Owen near launch: without it the API
   // runs and the assistant reports itself unavailable (503). Model ids need an active ai_model_prices row.
   ANTHROPIC_API_KEY: z.preprocess(blankAsUnset, z.string().min(10).optional()),
   ANTHROPIC_MODEL_FAST: z.preprocess(blankAsUnset, modelId.default("claude-haiku-5-5")),
@@ -72,6 +72,12 @@ const envSchema = z.object({
   AI_ROUTE_LONG_QUESTION_CHARS: z.coerce.number().int().min(50).max(2000).default(400),
   /** `default`: Anthropic reruns a safety-declined request on its default fallback model (Owen, plan Q2). */
   AI_REFUSAL_FALLBACK: z.preprocess(blankAsUnset, z.enum(["default", "off"]).default("default")),
+  // M6 â€” HR request emails, sent by the worker through Resend. Owen adds the account and a verified sending
+  // domain near launch: until both are set, email jobs finish as cancelled / email_not_configured.
+  EMAIL_PROVIDER_API_KEY: z.preprocess(blankAsUnset, z.string().min(10).optional()),
+  /** e.g. "OwenTech HR <hr@notify.yourdomain.co.za>" (a domain verified in Resend). */
+  EMAIL_FROM: z.preprocess(blankAsUnset, z.string().min(3).max(200).optional()),
+  EMAIL_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(15_000),
 });
 
 export type Env = z.infer<typeof envSchema>;

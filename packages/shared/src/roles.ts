@@ -32,6 +32,10 @@ export const PERMISSIONS = [
   "knowledge.manage",
   // M5: the HR assistant (every company role; each person sees only their own conversations).
   "assistant.use",
+  // M6: HR requests. Everyone can raise and follow their own; company admins and HR managers see and handle
+  // every request in the company (spec §6 "View/assign HR requests").
+  "requests.create",
+  "requests.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -46,6 +50,8 @@ export const ROLE_PERMISSIONS: Record<CompanyRole, readonly Permission[]> = {
     "knowledge.read",
     "knowledge.manage",
     "assistant.use",
+    "requests.create",
+    "requests.manage",
   ],
   // "Limited/invite if configured" — the per-company setting is checked in canInviteRole().
   hr_manager: [
@@ -56,9 +62,11 @@ export const ROLE_PERMISSIONS: Record<CompanyRole, readonly Permission[]> = {
     "knowledge.read",
     "knowledge.manage",
     "assistant.use",
+    "requests.create",
+    "requests.manage",
   ],
-  line_manager: ["company.read", "assistant.use"],
-  employee: ["company.read", "assistant.use"],
+  line_manager: ["company.read", "assistant.use", "requests.create"],
+  employee: ["company.read", "assistant.use", "requests.create"],
 };
 
 export function hasPermission(role: CompanyRole, permission: Permission): boolean {

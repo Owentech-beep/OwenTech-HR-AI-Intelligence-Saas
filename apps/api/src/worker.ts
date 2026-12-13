@@ -5,6 +5,7 @@ import { PgWorkerStore } from "./knowledge/pg-store";
 import { createSupabaseDocumentStorage } from "./knowledge/storage";
 import { createWorker } from "./worker/runner";
 import { createVoyageEmbeddingProvider } from "./ai/voyage";
+import { createResendEmailSender, unconfiguredEmailSender } from "./notifications/email";
 
 /**
  * Worker process entry point (ADR-007): `npm run dev:worker` / `npm run start:worker`.
@@ -47,6 +48,18 @@ const worker = createWorker({
     model: env.VOYAGE_EMBEDDING_MODEL,
     timeoutMs: env.VOYAGE_TIMEOUT_MS,
   }),
+  // M6: HR request emails. Without a Resend key and sender address, notify jobs are skipped (cancelled).
+  email: {
+    sender:
+      env.EMAIL_PROVIDER_API_KEY && env.EMAIL_FROM
+        ? createResendEmailSender({
+            apiKey: env.EMAIL_PROVIDER_API_KEY,
+            from: env.EMAIL_FROM,
+            timeoutMs: env.EMAIL_TIMEOUT_MS,
+          })
+        : unconfiguredEmailSender,
+    appUrl: env.APP_URL,
+  },
   logger,
   config: {
     pollIntervalMs: env.WORKER_POLL_INTERVAL_MS,
@@ -62,6 +75,9 @@ const worker = createWorker({
 
 worker.start();
 logger.info({ workerId: worker.workerId }, "worker started");
+if (!env.EMAIL_PROVIDER_API_KEY || !env.EMAIL_FROM) {
+  logger.warn("EMAIL_PROVIDER_API_KEY or EMAIL_FROM is not set: HR request emails are skipped");
+}
 
 async function shutdown(signal: string) {
   logger.info({ signal }, "worker shutting down");

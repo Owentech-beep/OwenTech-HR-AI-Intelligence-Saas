@@ -78,6 +78,7 @@ export class FakeDataStore implements DataStore {
       timezone: c.timezone ?? "Africa/Johannesburg",
       planCode: c.planCode ?? null,
       hrManagersCanInvite: c.hrManagersCanInvite ?? true,
+      hrRequestEmails: c.hrRequestEmails ?? true,
       createdAt: new Date(),
     };
     this.state.companies.push(company);

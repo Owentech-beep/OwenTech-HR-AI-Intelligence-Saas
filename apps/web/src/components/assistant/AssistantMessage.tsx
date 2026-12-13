@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Link } from "react-router";
 import { FileText, Info, ThumbsDown, ThumbsUp } from "lucide-react";
 import {
   ABSTAIN_REASON_LABELS,
@@ -15,6 +16,8 @@ import { AnswerText } from "./AnswerText";
 
 interface AssistantMessageProps {
   message: ChatMessage;
+  /** The employee's question this message answers (pre-fills an HR request from an abstention). */
+  question?: string;
   /** Saves feedback; resolves to what the server stored. */
   onFeedback: (rating: FeedbackRating, reason: FeedbackReason | null) => Promise<MessageFeedback>;
 }
@@ -24,7 +27,7 @@ function whereLabel(pageNumber: number | null, sectionTitle: string | null) {
 }
 
 /** An answer card (with sources) or a calm abstention card with the way to HR, plus feedback. */
-export function AssistantMessage({ message, onFeedback }: AssistantMessageProps) {
+export function AssistantMessage({ message, question, onFeedback }: AssistantMessageProps) {
   const idPrefix = useId();
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const abstained = message.outcome === "abstained";
@@ -104,12 +107,23 @@ export function AssistantMessage({ message, onFeedback }: AssistantMessageProps)
 
       {message.suggestHrContact ? (
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-          {/* Plan Q3: wired up in M6 (HR requests). */}
-          <button type="button" className={secondaryButton} disabled aria-describedby={`${idPrefix}-hr`}>
-            Create HR request
-          </button>
+          {/* M6: abstentions link to a pre-filled HR request (one per answer; the API returns an existing one). */}
+          {abstained ? (
+            <Link
+              to={`/requests/new?from=${message.id}`}
+              state={{ question }}
+              className={secondaryButton}
+              aria-describedby={`${idPrefix}-hr`}
+            >
+              Create HR request
+            </Link>
+          ) : (
+            <Link to="/requests/new" className={secondaryButton} aria-describedby={`${idPrefix}-hr`}>
+              Ask HR
+            </Link>
+          )}
           <span id={`${idPrefix}-hr`} className="text-sm text-muted-foreground">
-            Coming soon — please contact HR directly.
+            HR can help with this. Only you and HR will see the request.
           </span>
         </div>
       ) : null}

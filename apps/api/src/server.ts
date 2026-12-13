@@ -14,6 +14,8 @@ import { PgPlansStore } from "./plans/plans";
 import { createAssistantService } from "./assistant/service";
 import { PgAssistantStore, missingPriceRows } from "./assistant/pg-store";
 import { createAnthropicChatProvider } from "./ai/anthropic";
+import { createRequestService } from "./requests/service";
+import { PgRequestStore } from "./requests/pg-store";
 
 const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL);
@@ -90,6 +92,9 @@ const assistant = createAssistantService({
 });
 if (!env.ANTHROPIC_API_KEY) logger.warn("ANTHROPIC_API_KEY is not set: the HR assistant is unavailable");
 
+// M6: HR requests. Emails are queued as jobs and sent by the worker.
+const requests = createRequestService({ store: new PgRequestStore(database), logger });
+
 const app = createApp({
   env,
   logger,
@@ -102,6 +107,7 @@ const app = createApp({
   },
   knowledge,
   assistant,
+  requests,
   plans: new PgPlansStore(database),
 });
 
@@ -121,7 +127,7 @@ try {
   if (strictEnv) process.exit(1);
 }
 
-// Plan ง5: never run a configured model without a price row, so no AI call can go unmetered.
+// Plan ยง5: never run a configured model without a price row, so no AI call can go unmetered.
 try {
   const missing = await missingPriceRows(database, [
     { provider: "anthropic", modelId: env.ANTHROPIC_MODEL_FAST },

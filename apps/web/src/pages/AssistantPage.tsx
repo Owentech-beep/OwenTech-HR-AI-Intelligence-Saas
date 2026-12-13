@@ -435,7 +435,12 @@ export function AssistantPage() {
                   ) : null}
                 </div>
               ) : (
-                <AssistantMessage key={m.id} message={m} onFeedback={feedbackFor(m.id)} />
+                <AssistantMessage
+                  key={m.id}
+                  message={m}
+                  question={messages.find((q) => q.id === m.replyToId)?.content}
+                  onFeedback={feedbackFor(m.id)}
+                />
               ),
             )}
 
