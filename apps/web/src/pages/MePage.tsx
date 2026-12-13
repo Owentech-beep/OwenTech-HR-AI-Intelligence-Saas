@@ -4,6 +4,12 @@ import { BLOCKED_COMPANY_STATUSES, ErrorCode, type CompanyStatus, type MeRespons
 import { useAuth } from "../auth/AuthContext";
 import { CompanySwitcher } from "../components/CompanySwitcher";
 import { Notice } from "../components/Notice";
+import { secondaryButton } from "../components/buttons";
+import { Avatar } from "../components/ui/Avatar";
+import { Card, CardTitle } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
+import { Segmented } from "../components/ui/Segmented";
+import { useTheme, type Theme } from "../theme/theme";
 import { ApiError, fetchMe } from "../lib/api";
 import { clearSelectedCompanyId, getSelectedCompanyId, setSelectedCompanyId } from "../lib/companySelection";
 import { readFlash } from "../lib/landing";
@@ -12,14 +18,34 @@ import { ROLE_LABEL } from "../lib/roles";
 type LoadState = { kind: "loading" } | { kind: "error"; error: unknown } | { kind: "ready"; me: MeResponse };
 
 const STATUS_STYLE: Record<CompanyStatus, { label: string; className: string }> = {
-  trial: { label: "Trial", className: "bg-brand-50 text-brand-700" },
-  active: { label: "Active", className: "bg-emerald-50 text-emerald-800" },
-  suspended: { label: "Suspended", className: "bg-amber-100 text-amber-900" },
-  cancelled: { label: "Cancelled", className: "bg-red-50 text-red-800" },
+  trial: { label: "Trial", className: "bg-brand-soft text-brand-text" },
+  active: { label: "Active", className: "bg-brand-soft text-brand-text" },
+  suspended: { label: "Suspended", className: "bg-warning-soft text-warning" },
+  cancelled: { label: "Cancelled", className: "bg-danger-soft text-danger" },
 };
 
-const buttonClass =
-  "min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none";
+const buttonClass = secondaryButton;
+
+const THEMES: { id: Theme; label: string }[] = [
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+];
+
+/** Light/dark choice, saved on this device. */
+function AppearanceCard() {
+  const { theme, setTheme } = useTheme();
+  return (
+    <Card labelledBy="appearance-heading">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <CardTitle id="appearance-heading">Appearance</CardTitle>
+          <p className="mt-1 text-sm text-muted-foreground">Saved on this device.</p>
+        </div>
+        <Segmented id="theme" label="Colour theme" options={THEMES} value={theme} onChange={setTheme} />
+      </div>
+    </Card>
+  );
+}
 
 function errorCopy(error: unknown): { title: string; body: string; signInAgain?: boolean } {
   if (error instanceof ApiError) {
@@ -99,7 +125,7 @@ export function MePage() {
 
   if (state.kind === "loading") {
     return (
-      <p role="status" className="py-12 text-center text-slate-600">
+      <p role="status" className="py-12 text-center text-muted-foreground">
         Loading your account…
       </p>
     );
@@ -109,7 +135,7 @@ export function MePage() {
     const copy = errorCopy(state.error);
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
+        <PageHeader id="h-me" title="Your account" />
         <Notice tone="error" title={copy.title}>
           {copy.body}
         </Notice>
@@ -141,8 +167,12 @@ export function MePage() {
   const blocked = memberships.filter((m) => BLOCKED_COMPANY_STATUSES.includes(m.company.status));
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
+    <div className="space-y-4">
+      <PageHeader
+        id="h-me"
+        title="Your account"
+        description="Your profile, your companies and how the app looks."
+      />
 
       {flash ? (
         <Notice tone="success" title={flash.title}>
@@ -150,29 +180,27 @@ export function MePage() {
         </Notice>
       ) : null}
 
-      <section
-        aria-labelledby="profile-heading"
-        className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6"
-      >
-        <h2 id="profile-heading" className="text-sm font-medium tracking-wide text-slate-500 uppercase">
-          Profile
-        </h2>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+      <Card labelledBy="profile-heading">
+        <div className="flex items-center gap-4">
+          <Avatar name={me.user.fullName ?? me.user.email} size={52} />
+          <CardTitle id="profile-heading">Profile</CardTitle>
+        </div>
+        <dl className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="min-w-0">
-            <dt className="text-sm text-slate-500">Name</dt>
-            <dd className="font-medium break-words text-slate-900">{me.user.fullName ?? "Not set"}</dd>
+            <dt className="text-sm text-muted-foreground">Name</dt>
+            <dd className="font-medium break-words text-foreground">{me.user.fullName ?? "Not set"}</dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-sm text-slate-500">Email</dt>
-            <dd className="font-medium break-all text-slate-900">{me.user.email}</dd>
+            <dt className="text-sm text-muted-foreground">Email</dt>
+            <dd className="font-medium break-all text-foreground">{me.user.email}</dd>
           </div>
         </dl>
         {me.isPlatformAdmin ? (
-          <p className="mt-3 inline-flex rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+          <p className="mt-3 inline-flex rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand-text">
             OwenTech platform admin
           </p>
         ) : null}
-      </section>
+      </Card>
 
       {blocked.map((m) => (
         <Notice
@@ -185,10 +213,8 @@ export function MePage() {
         </Notice>
       ))}
 
-      <section aria-labelledby="companies-heading" className="space-y-3">
-        <h2 id="companies-heading" className="text-sm font-medium tracking-wide text-slate-500 uppercase">
-          Your companies
-        </h2>
+      <Card labelledBy="companies-heading" className="space-y-3">
+        <CardTitle id="companies-heading">Your companies</CardTitle>
 
         {memberships.length === 0 ? (
           <Notice tone="info" title="You haven’t been added to a company yet" assertive={false}>
@@ -206,7 +232,7 @@ export function MePage() {
                 }}
               />
             ) : null}
-            <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+            <ul className="divide-y divide-border rounded-2xl bg-muted">
               {memberships.map((m) => {
                 const status = STATUS_STYLE[m.company.status];
                 const isActive = memberships.length > 1 && m.company.id === activeCompanyId;
@@ -217,13 +243,13 @@ export function MePage() {
                     className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4"
                   >
                     <div className="min-w-0">
-                      <p className="font-medium break-words text-slate-900">
+                      <p className="font-medium break-words text-foreground">
                         {m.company.name}
                         {isActive ? (
-                          <span className="ml-2 text-sm font-normal text-brand-700">(active)</span>
+                          <span className="ml-2 text-sm font-normal text-brand-text">(active)</span>
                         ) : null}
                       </p>
-                      <p className="text-sm text-slate-600">{ROLE_LABEL[m.role]}</p>
+                      <p className="text-sm text-muted-foreground">{ROLE_LABEL[m.role]}</p>
                     </div>
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${status.className}`}>
                       {status.label}
@@ -234,7 +260,9 @@ export function MePage() {
             </ul>
           </>
         )}
-      </section>
+      </Card>
+
+      <AppearanceCard />
     </div>
   );
 }

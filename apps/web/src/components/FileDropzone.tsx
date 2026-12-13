@@ -8,7 +8,7 @@ export function FileTypeTile({ fileName }: { fileName: string }) {
     <span
       aria-hidden="true"
       className={`grid size-10 shrink-0 place-items-center rounded-xl text-xs font-semibold ${
-        isPdf ? "bg-red-50 text-red-700" : "bg-brand-50 text-brand-700"
+        isPdf ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-text"
       }`}
     >
       {isPdf ? "PDF" : "DOCX"}
@@ -63,19 +63,19 @@ export function FileDropzone({ id, file, onFile, error, disabled = false }: File
   return (
     <div className="space-y-2">
       {file ? (
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
           <FileTypeTile fileName={file.name} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-slate-900" title={file.name}>
+            <p className="truncate text-sm font-medium text-foreground" title={file.name}>
               {file.name}
             </p>
-            <p className="text-xs text-slate-500">{formatBytes(file.size)}</p>
+            <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
           </div>
           <button
             type="button"
             disabled={disabled}
             onClick={() => onFile(null)}
-            className="min-h-11 rounded-full px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none disabled:opacity-50"
+            className="min-h-11 rounded-full px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none disabled:opacity-50"
           >
             Choose another file
           </button>
@@ -90,16 +90,16 @@ export function FileDropzone({ id, file, onFile, error, disabled = false }: File
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
           className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-brand-600 focus-within:ring-offset-2 motion-reduce:transition-none ${
-            dragging ? "border-brand-600 bg-brand-50" : "border-slate-300 bg-slate-50 hover:bg-slate-100"
-          } ${error ? "border-red-300" : ""}`}
+            dragging ? "border-brand-600 bg-brand-soft" : "border-border bg-muted hover:bg-muted"
+          } ${error ? "border-danger/60" : ""}`}
         >
-          <span className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm">
+          <span className="grid size-10 place-items-center rounded-xl border border-border bg-card text-foreground shadow-sm">
             <UploadIcon />
           </span>
-          <span className="text-sm font-medium text-slate-900">
-            Drop a file here or <span className="text-brand-700 underline underline-offset-2">browse</span>
+          <span className="text-sm font-medium text-foreground">
+            Drop a file here or <span className="text-brand-text underline underline-offset-2">browse</span>
           </span>
-          <span id={hintId} className="text-xs text-slate-500">
+          <span id={hintId} className="text-xs text-muted-foreground">
             PDF or Word (.docx) · up to {MAX_UPLOAD_LABEL} · text-based, not scanned
           </span>
           <input
@@ -118,7 +118,7 @@ export function FileDropzone({ id, file, onFile, error, disabled = false }: File
         </label>
       )}
       {error ? (
-        <p id={errorId} className="text-sm text-red-700">
+        <p id={errorId} className="text-sm text-danger">
           {error}
         </p>
       ) : null}

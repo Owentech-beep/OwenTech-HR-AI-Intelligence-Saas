@@ -17,15 +17,13 @@ export function SignInPage() {
   if (status === "signedIn") return <Navigate to={next} replace />;
 
   return (
-    <div className="mx-auto w-full max-w-sm py-6 sm:py-12">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
-        <MagicLinkForm
-          title="Sign in"
-          description="Enter your work email and we’ll send you a secure sign-in link. No password needed."
-          nextPath={next}
-        />
-      </div>
-      <p className="mt-4 text-center text-sm text-pretty text-slate-600">
+    <div>
+      <MagicLinkForm
+        title="Sign in"
+        description="Enter your work email and we’ll send you a secure sign-in link. No password needed."
+        nextPath={next}
+      />
+      <p className="mt-6 border-t border-border pt-5 text-center text-sm text-pretty text-muted-foreground">
         Access is by invitation from your company. Not invited yet? Ask your HR team.
       </p>
     </div>

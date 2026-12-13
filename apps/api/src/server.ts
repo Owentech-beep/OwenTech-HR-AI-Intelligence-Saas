@@ -10,6 +10,10 @@ import { PgKnowledgeStore } from "./knowledge/pg-store";
 import { createSupabaseDocumentStorage } from "./knowledge/storage";
 import { createKnowledgeService } from "./knowledge/service";
 import { createVoyageEmbeddingProvider } from "./ai/voyage";
+import { PgPlansStore } from "./plans/plans";
+import { createAssistantService } from "./assistant/service";
+import { PgAssistantStore, missingPriceRows } from "./assistant/pg-store";
+import { createAnthropicChatProvider } from "./ai/anthropic";
 
 const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL);
@@ -55,6 +59,37 @@ const knowledge = createKnowledgeService({
 });
 if (!env.VOYAGE_API_KEY) logger.warn("VOYAGE_API_KEY is not set: knowledge search is unavailable");
 
+// M5: without ANTHROPIC_API_KEY the API still runs; the assistant reports itself unavailable (503).
+const assistant = createAssistantService({
+  store: new PgAssistantStore(database),
+  knowledge,
+  logger,
+  config: {
+    fastModel: env.ANTHROPIC_MODEL_FAST,
+    qualityModel: env.ANTHROPIC_MODEL_QUALITY,
+    effortFast: env.AI_EFFORT_FAST,
+    effortQuality: env.AI_EFFORT_QUALITY,
+    maxTokensFast: env.AI_MAX_TOKENS_FAST,
+    maxTokensQuality: env.AI_MAX_TOKENS_QUALITY,
+    routing: {
+      weakSimilarity: env.AI_ROUTE_WEAK_SIMILARITY,
+      longQuestionChars: env.AI_ROUTE_LONG_QUESTION_CHARS,
+    },
+    maxPassages: 6,
+  },
+  ...(env.ANTHROPIC_API_KEY
+    ? {
+        provider: createAnthropicChatProvider({
+          apiKey: env.ANTHROPIC_API_KEY,
+          timeoutMs: env.AI_TIMEOUT_MS,
+          maxRetries: env.AI_MAX_RETRIES,
+          refusalFallback: env.AI_REFUSAL_FALLBACK === "default",
+        }),
+      }
+    : {}),
+});
+if (!env.ANTHROPIC_API_KEY) logger.warn("ANTHROPIC_API_KEY is not set: the HR assistant is unavailable");
+
 const app = createApp({
   env,
   logger,
@@ -66,6 +101,8 @@ const app = createApp({
     logger,
   },
   knowledge,
+  assistant,
+  plans: new PgPlansStore(database),
 });
 
 // Security review M2: never serve staging/production traffic through a login role that bypasses RLS.
@@ -81,6 +118,22 @@ try {
 } catch (err) {
   // Can't verify (e.g. database unreachable): fail closed where it matters, carry on in development.
   logger.error({ err }, "could not check the database login role");
+  if (strictEnv) process.exit(1);
+}
+
+// Plan §5: never run a configured model without a price row, so no AI call can go unmetered.
+try {
+  const missing = await missingPriceRows(database, [
+    { provider: "anthropic", modelId: env.ANTHROPIC_MODEL_FAST },
+    { provider: "anthropic", modelId: env.ANTHROPIC_MODEL_QUALITY },
+    ...(env.VOYAGE_API_KEY ? [{ provider: "voyage" as const, modelId: env.VOYAGE_EMBEDDING_MODEL }] : []),
+  ]);
+  if (missing.length > 0) {
+    logger.fatal({ models: missing }, "refusing to start: no active ai_model_prices row for these models");
+    process.exit(1);
+  }
+} catch (err) {
+  logger.error({ err }, "could not check the AI price list");
   if (strictEnv) process.exit(1);
 }
 

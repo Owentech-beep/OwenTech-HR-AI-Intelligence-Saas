@@ -10,6 +10,7 @@ import {
   listDocumentsResponseSchema,
   invitationPreviewSchema,
   meResponseSchema,
+  publicPlansResponseSchema,
   type AcceptInvitationResponse,
   type CreateDocumentRequest,
   type CreateDocumentVersionRequest,
@@ -22,6 +23,7 @@ import {
   type KnowledgeSearchResponse,
   type ListDocumentsResponse,
   type MeResponse,
+  type PublicPlansResponse,
 } from "@owentech/shared";
 import { getSelectedCompanyId } from "./companySelection";
 
@@ -32,6 +34,13 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthLive> {
   const res = await fetch(`${API_URL}${API_V1}/health/live`, { signal });
   if (!res.ok) throw new Error(`API responded with ${res.status}`);
   return healthLiveSchema.parse(await res.json());
+}
+
+/** Public price list (no sign-in needed). Prices are decimal strings in rand, exactly as stored. */
+export async function fetchPublicPlans(signal?: AbortSignal): Promise<PublicPlansResponse> {
+  const res = await fetch(`${API_URL}${API_V1}/plans`, { signal });
+  if (!res.ok) throw new Error(`API responded with ${res.status}`);
+  return publicPlansResponseSchema.parse(await res.json());
 }
 
 /** An API failure. `code` comes from the shared error envelope, or is null if the body wasn't one. */
@@ -76,13 +85,23 @@ export function apiPost<T>(
   return apiRequest("POST", path, schema, options, body);
 }
 
+/** Typed PATCH with a JSON body. */
+export function apiPatch<T>(
+  path: string,
+  body: unknown,
+  schema: ResponseSchema<T>,
+  options: ApiRequestOptions,
+): Promise<T> {
+  return apiRequest("PATCH", path, schema, options, body);
+}
+
 /** Typed DELETE that expects an empty (204) success response. */
 export async function apiDelete(path: string, options: ApiRequestOptions): Promise<void> {
   await apiRequest("DELETE", path, null, options);
 }
 
 async function apiRequest<T>(
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   schema: ResponseSchema<T> | null,
   { accessToken, companyId = getSelectedCompanyId(), signal }: ApiRequestOptions,

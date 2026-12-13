@@ -4,7 +4,16 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**", "docs/spec/**"] },
+  {
+    ignores: [
+      "**/dist/**",
+      "**/coverage/**",
+      "**/node_modules/**",
+      "docs/spec/**",
+      // Third-party agent skills (npx skills, see skills-lock.json): not our code.
+      ".claude/skills/{claude-api,find-skills,frontend-design,webapp-testing}/**",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

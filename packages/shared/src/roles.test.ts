@@ -19,9 +19,10 @@ const EXPECTED: Record<CompanyRole, Permission[]> = {
     "invitations.revoke",
     "knowledge.read",
     "knowledge.manage",
+    "assistant.use",
   ],
-  line_manager: ["company.read"],
-  employee: ["company.read"],
+  line_manager: ["company.read", "assistant.use"],
+  employee: ["company.read", "assistant.use"],
 };
 
 describe("hasPermission", () => {

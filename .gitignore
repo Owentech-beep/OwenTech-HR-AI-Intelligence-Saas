@@ -33,3 +33,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# AI eval dry runs (fake models) are not results; live reports in tests/ai-evals/results/ are kept.
+tests/ai-evals/results/*-dry-run.md

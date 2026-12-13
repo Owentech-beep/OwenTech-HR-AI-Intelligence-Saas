@@ -11,6 +11,9 @@ import { tenancyRouter, type TenancyRouterDeps } from "./routes/tenancy";
 import { createRateLimiters, type RateLimitSettings } from "./middleware/rate-limit";
 import { knowledgeRouter } from "./routes/knowledge";
 import type { KnowledgeService } from "./knowledge/service";
+import { plansRouter, type PlansStore } from "./plans/plans";
+import { assistantRouter } from "./routes/assistant";
+import type { AssistantService } from "./assistant/service";
 
 export interface AppDeps {
   env: Pick<Env, "APP_URL" | "NODE_ENV">;
@@ -20,6 +23,10 @@ export interface AppDeps {
   tenancy?: TenancyRouterDeps;
   /** M3 knowledge-base routes (need `tenancy` for authentication and membership resolution). */
   knowledge?: KnowledgeService;
+  /** M5 HR assistant routes (need `tenancy`). */
+  assistant?: AssistantService;
+  /** Public price list for the marketing site (GET /plans). */
+  plans?: PlansStore;
   /** Overrides for the default rate limits (tests). The limits themselves are always on. */
   rateLimits?: Partial<RateLimitSettings>;
   /** Clock for the rate limiters (tests). */
@@ -33,6 +40,8 @@ export function createApp({
   readinessChecks,
   tenancy,
   knowledge,
+  assistant,
+  plans,
   rateLimits,
   now,
 }: AppDeps): Express {
@@ -58,6 +67,8 @@ export function createApp({
   app.use(`${API_V1}/health`, healthRouter(readinessChecks));
   // Per-IP limit for everything else under /api/v1 (health is answered above and never counted).
   app.use(API_V1, limiters.ip);
+  // Public, unauthenticated: must be mounted before the tenancy router's catch-all authentication.
+  if (plans) app.use(`${API_V1}/plans`, plansRouter(plans));
   // Knowledge first: the tenancy router ends with a catch-all authenticate for unknown paths.
   if (tenancy && knowledge) {
     app.use(
@@ -67,6 +78,20 @@ export function createApp({
           verifier: tenancy.verifier,
           tenancyStore: tenancy.store,
           service: knowledge,
+          logger: tenancy.logger,
+        },
+        limiters,
+      ),
+    );
+  }
+  if (tenancy && assistant) {
+    app.use(
+      API_V1,
+      assistantRouter(
+        {
+          verifier: tenancy.verifier,
+          tenancyStore: tenancy.store,
+          service: assistant,
           logger: tenancy.logger,
         },
         limiters,

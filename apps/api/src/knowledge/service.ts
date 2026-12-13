@@ -25,6 +25,13 @@ import {
   type KnowledgeStore,
 } from "./types";
 
+/** What one query embedding used (for metering). */
+export interface QueryEmbeddingUsage {
+  model: string;
+  totalTokens: number;
+  latencyMs: number;
+}
+
 export interface KnowledgeConfig {
   maxUploadBytes: number;
   /** Cosine similarity a passage needs to be returned (KNOWLEDGE_MIN_SIMILARITY). Default 0.35. */
@@ -153,18 +160,19 @@ export function createKnowledgeService({
 
   /**
    * Retrieval for the assistant (M5) and the admin test search: embeds the query, then ONE tenant-filtered
-   * hybrid query (company + active + in effect, in SQL). Returns [] when nothing reaches the threshold.
-   * The query text is never logged, stored or audited.
+   * hybrid query (company + active + in effect, in SQL). Returns no hits when nothing reaches the threshold.
+   * Also returns what the embedding call used, so the assistant can meter it. The query text is never logged,
+   * stored or audited.
    */
-  async function retrieve(
+  async function retrieveWithUsage(
     ctx: TenantContext,
     query: string,
     opts: { category?: DocumentCategory | null; limit?: number } = {},
-  ): Promise<ChunkHit[]> {
+  ): Promise<{ hits: ChunkHit[]; embedding: QueryEmbeddingUsage }> {
     const started = Date.now();
-    let vector: number[];
+    let embedded: Awaited<ReturnType<EmbeddingProvider["embedQuery"]>>;
     try {
-      ({ vector } = await embedder.embedQuery(query));
+      embedded = await embedder.embedQuery(query);
     } catch (err) {
       if (err instanceof EmbeddingError) {
         logger.warn({ code: err.code, status: err.status }, "query embedding failed");
@@ -175,9 +183,10 @@ export function createKnowledgeService({
       }
       throw err;
     }
+    const embedMs = Date.now() - started;
     const hits = await store.asTenant(ctx, (s) =>
       s.searchChunks({
-        vector,
+        vector: embedded.vector,
         text: query,
         category: opts.category ?? null,
         limit: opts.limit ?? DEFAULT_SEARCH_LIMIT,
@@ -195,10 +204,24 @@ export function createKnowledgeService({
       },
       "knowledge search",
     );
-    return hits;
+    return {
+      hits,
+      embedding: { model: embedded.model, totalTokens: embedded.totalTokens, latencyMs: embedMs },
+    };
+  }
+
+  async function retrieve(
+    ctx: TenantContext,
+    query: string,
+    opts: { category?: DocumentCategory | null; limit?: number } = {},
+  ): Promise<ChunkHit[]> {
+    return (await retrieveWithUsage(ctx, query, opts)).hits;
   }
 
   return {
+    /** The embedding model in use, or null when no provider is configured (search and the assistant are off). */
+    embeddingModel: embedder === unconfiguredEmbeddingProvider ? null : embedder.model,
+
     async list(ctx: TenantContext, includeArchived: boolean) {
       const docs = await store.asTenant(ctx, (s) => s.listDocuments({ includeArchived }));
       return { documents: docs.map(toKnowledgeDocument) };
@@ -393,11 +416,8 @@ export function createKnowledgeService({
       return toKnowledgeDocument(doc);
     },
 
-    /**
-     * Archives the whole document (every version): chunks deleted, queued jobs cancelled, files kept in
-     * private storage until the retention decision (C6). Archiving twice is a no-op.
-     */
     retrieve,
+    retrieveWithUsage,
 
     async search(ctx: TenantContext, body: KnowledgeSearchRequest): Promise<KnowledgeSearchResponse> {
       const hits = await retrieve(ctx, body.query, { category: body.category, limit: body.limit });
@@ -418,6 +438,10 @@ export function createKnowledgeService({
       };
     },
 
+    /**
+     * Archives the whole document (every version): chunks deleted, queued jobs cancelled, files kept in
+     * private storage until the retention decision (C6). Archiving twice is a no-op.
+     */
     async archive(ctx: TenantContext, id: string, requestId: string) {
       await store.asTenant(ctx, async (s) => {
         const target = await s.getDocument(id);

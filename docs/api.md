@@ -150,6 +150,49 @@ After acceptance the company is selected and the person lands on their role's st
 message. Role dashboards come after M2, so every role currently lands on `/me`
 (`apps/web/src/lib/landing.ts` is the one place to change that).
 
+## HR assistant (M5)
+
+Plan: `docs/plans/m5-ai-assistant.md`. Schemas: `packages/shared/src/assistant.ts`. Every route needs the
+`assistant.use` permission (all four company roles). Conversations are private to the person who started
+them: another user's conversation id answers `404`, company admins included.
+
+| Method & path                      | Purpose                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET /assistant/status`            | `{ available }`: false until both `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY` are set          |
+| `POST /conversations`              | Start a conversation (optional `question` becomes the title, first 80 characters)           |
+| `GET /conversations`               | Own conversations, newest first, 20 per page (`status`, `cursor`)                           |
+| `GET /conversations/:id`           | Messages with citations (title, version, section, page, ≤600-char snippet) and own feedback |
+| `POST /conversations/:id/messages` | Ask: `{ content, clientMessageId }` → `{ conversation, userMessage, assistantMessage }`     |
+| `PATCH /conversations/:id`         | `{ status: "active" \| "archived" }`                                                        |
+| `POST /messages/:id/feedback`      | `{ rating, reason? }` on own assistant messages (no free text)                              |
+
+How a question is answered:
+
+- The question is searched in the company's active documents. Short follow-ups (under 6 words) are searched
+  together with the previous question.
+- No passage above the similarity threshold: the API stores an abstention and makes **no Claude call**.
+- Otherwise Claude answers, using only the passages, in structured JSON. The fast model is the default; the
+  quality model is used for passages from 2+ documents, weak evidence or long questions.
+- Every `[S1]` marker and citation is checked against the passages actually sent. An invented or missing citation
+  turns the answer into an abstention.
+- Refusals and unusable output become abstentions too. They never show as errors.
+
+Errors and limits:
+
+- `409 CONVERSATION_BUSY`: an answer is already being prepared in that conversation.
+- `503 SERVICE_UNAVAILABLE`: the assistant isn't configured, or Claude/Voyage is busy. The question is kept
+  as `failed`; sending the same `clientMessageId` again retries it. A repeat of an answered id returns the
+  stored answer without a new model call.
+- Messages: 20 per user per 10 minutes, and 300 per company per hour (in memory, per instance).
+- Every provider call is written to `usage_events` with tokens, latency and cost from `ai_model_prices`.
+- Questions, answers and document text are never logged or audited.
+
+Eval set: `tests/ai-evals/v1` (two fictional companies, 18 cases covering Technical Spec §8.5).
+
+- `npm run ai:eval -- --dry-run`: free, fake models. Checks the harness only.
+- `npm run ai:eval`: live Voyage + Claude, about US$0.05–0.30 a run, not in CI. Writes
+  `tests/ai-evals/results/<date>.md`. Gate: ≥80% of cases pass and zero invented citations.
+
 ## Supabase setup (once per project)
 
 Required, in the Supabase dashboard:

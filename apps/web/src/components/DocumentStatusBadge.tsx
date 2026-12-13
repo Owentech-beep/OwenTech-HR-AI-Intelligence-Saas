@@ -1,16 +1,16 @@
 import type { DocumentStatus } from "@owentech/shared";
 
 const STATUS: Record<DocumentStatus, { label: string; className: string; dot: string }> = {
-  uploading: { label: "Upload not finished", className: "bg-slate-100 text-slate-700", dot: "bg-slate-400" },
-  queued: { label: "Queued", className: "bg-brand-50 text-brand-700", dot: "bg-brand-600" },
+  uploading: { label: "Upload not finished", className: "bg-muted text-foreground", dot: "bg-faint" },
+  queued: { label: "Queued", className: "bg-brand-soft text-brand-text", dot: "bg-brand-600" },
   processing: {
     label: "Processing",
-    className: "bg-brand-50 text-brand-700",
+    className: "bg-brand-soft text-brand-text",
     dot: "bg-brand-600 motion-safe:animate-pulse",
   },
-  active: { label: "In use", className: "bg-emerald-50 text-emerald-800", dot: "bg-emerald-500" },
-  failed: { label: "Needs attention", className: "bg-red-50 text-red-800", dot: "bg-red-500" },
-  archived: { label: "Archived", className: "bg-slate-100 text-slate-600", dot: "bg-slate-400" },
+  active: { label: "In use", className: "bg-brand-soft text-brand-text", dot: "bg-brand-600" },
+  failed: { label: "Needs attention", className: "bg-danger-soft text-danger", dot: "bg-danger" },
+  archived: { label: "Archived", className: "bg-muted text-muted-foreground", dot: "bg-faint" },
 };
 
 export function documentStatusLabel(status: DocumentStatus): string {

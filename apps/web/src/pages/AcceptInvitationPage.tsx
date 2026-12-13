@@ -24,9 +24,9 @@ type View =
   | { kind: "error"; error: unknown };
 
 const primary =
-  "inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-white transition-colors hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:w-auto";
+  "fy-primary fy-focus inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 text-[15px] font-medium disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto";
 const secondary =
-  "inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-900 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none sm:w-auto";
+  "inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-muted px-4 py-2.5 font-medium text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none sm:w-auto";
 
 const formatDate = (iso: string) =>
   new Intl.DateTimeFormat("en-ZA", { dateStyle: "long", timeZone: "Africa/Johannesburg" }).format(
@@ -35,8 +35,8 @@ const formatDate = (iso: string) =>
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-md py-6 sm:py-12">
-      <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 sm:p-8">{children}</div>
+    <div>
+      <div className="space-y-5">{children}</div>
     </div>
   );
 }
@@ -166,7 +166,7 @@ export function AcceptInvitationPage() {
     return (
       <Card>
         <Heading focusKey="bad-link">This invitation link isn’t complete</Heading>
-        <p className="text-pretty text-slate-600">
+        <p className="text-pretty text-muted-foreground">
           Open the link straight from your invitation email. If it still doesn’t work, ask your company admin
           to send a new invitation.
         </p>
@@ -177,7 +177,7 @@ export function AcceptInvitationPage() {
   // ── Session states ──
   if (status === "loading") {
     return (
-      <p role="status" className="py-12 text-center text-slate-600">
+      <p role="status" className="py-12 text-center text-muted-foreground">
         Checking your session…
       </p>
     );
@@ -196,15 +196,15 @@ export function AcceptInvitationPage() {
 
   if (view.kind === "loading") {
     return (
-      <p role="status" className="py-12 text-center text-slate-600">
+      <p role="status" className="py-12 text-center text-muted-foreground">
         Loading your invitation…
       </p>
     );
   }
 
   const signedInAs = user?.email ? (
-    <p className="text-sm text-slate-600">
-      Signed in as <span className="font-medium break-all text-slate-900">{user.email}</span>
+    <p className="text-sm text-muted-foreground">
+      Signed in as <span className="font-medium break-all text-foreground">{user.email}</span>
     </p>
   ) : null;
 
@@ -213,7 +213,7 @@ export function AcceptInvitationPage() {
     return (
       <Card>
         <Heading focusKey={`error-${copy.title}`}>{copy.title}</Heading>
-        <p className="text-pretty text-slate-600">{copy.body}</p>
+        <p className="text-pretty text-muted-foreground">{copy.body}</p>
         {signedInAs}
         <div className="flex flex-col gap-3 sm:flex-row">
           {copy.kind === "retry" ? (
@@ -244,7 +244,7 @@ export function AcceptInvitationPage() {
             ? `You’ve already joined ${company}`
             : "This invitation has already been used"}
         </Heading>
-        <p className="text-pretty text-slate-600">
+        <p className="text-pretty text-muted-foreground">
           {preview.acceptedByMe
             ? `You accepted this invitation earlier and you’re a member as ${role}.`
             : "Each invitation link works once. If you still need access, ask your company admin to invite you again."}
@@ -276,7 +276,7 @@ export function AcceptInvitationPage() {
     return (
       <Card>
         <Heading focusKey={preview.status}>{closed.title}</Heading>
-        <p className="text-pretty text-slate-600">{closed.body}</p>
+        <p className="text-pretty text-muted-foreground">{closed.body}</p>
         {signedInAs}
       </Card>
     );
@@ -288,24 +288,24 @@ export function AcceptInvitationPage() {
     <Card>
       <div className="space-y-1.5">
         <Heading focusKey="pending">Join {company}</Heading>
-        <p className="text-pretty text-slate-600">
-          You’ve been invited to join <span className="font-medium text-slate-900">{company}</span> on
+        <p className="text-pretty text-muted-foreground">
+          You’ve been invited to join <span className="font-medium text-foreground">{company}</span> on
           OwenTech HR Intelligence.
         </p>
       </div>
 
-      <dl className="grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2">
+      <dl className="grid gap-3 rounded-lg bg-muted p-4 sm:grid-cols-2">
         <div className="min-w-0">
-          <dt className="text-sm text-slate-500">Company</dt>
-          <dd className="font-medium break-words text-slate-900">{company}</dd>
+          <dt className="text-sm text-muted-foreground">Company</dt>
+          <dd className="font-medium break-words text-foreground">{company}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-sm text-slate-500">Your role</dt>
-          <dd className="font-medium text-slate-900">{role}</dd>
+          <dt className="text-sm text-muted-foreground">Your role</dt>
+          <dd className="font-medium text-foreground">{role}</dd>
         </div>
         <div className="min-w-0 sm:col-span-2">
-          <dt className="text-sm text-slate-500">Invitation expires</dt>
-          <dd className="font-medium text-slate-900">{formatDate(preview.expiresAt)}</dd>
+          <dt className="text-sm text-muted-foreground">Invitation expires</dt>
+          <dd className="font-medium text-foreground">{formatDate(preview.expiresAt)}</dd>
         </div>
       </dl>
 

@@ -5,6 +5,13 @@
  */
 const STORAGE_KEY = "owentech.selectedCompanyId";
 
+/** Fired on window when the selection changes, so the app shell can follow along. */
+export const COMPANY_CHANGED_EVENT = "owentech:company-changed";
+
+function announce(): void {
+  window.dispatchEvent(new Event(COMPANY_CHANGED_EVENT));
+}
+
 export function getSelectedCompanyId(): string | null {
   try {
     return window.localStorage.getItem(STORAGE_KEY);
@@ -19,6 +26,7 @@ export function setSelectedCompanyId(companyId: string): void {
   } catch {
     // Storage unavailable: the choice lasts for this page view only.
   }
+  announce();
 }
 
 export function clearSelectedCompanyId(): void {
@@ -27,4 +35,5 @@ export function clearSelectedCompanyId(): void {
   } catch {
     // Nothing to clear.
   }
+  announce();
 }

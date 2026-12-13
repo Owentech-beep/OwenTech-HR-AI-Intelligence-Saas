@@ -1,30 +1,142 @@
+import { lazy, Suspense, type ReactNode } from "react";
 import { Route, Routes } from "react-router";
-import { AppLayout } from "./components/AppLayout";
+import { useAuth } from "./auth/AuthContext";
+import { RequireAuth } from "./components/RequireAuth";
+import { AppShell } from "./components/ui/AppShell";
+import { AuthLayout } from "./components/ui/AuthLayout";
+import { PublicLayout } from "./components/ui/PublicLayout";
 import { AcceptInvitationPage } from "./pages/AcceptInvitationPage";
 import { AuthConfirmPage } from "./pages/AuthConfirmPage";
-import { DocumentsPage } from "./pages/DocumentsPage";
-import { RequireAuth } from "./components/RequireAuth";
 import { HomePage } from "./pages/HomePage";
-import { MePage } from "./pages/MePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SignInPage } from "./pages/SignInPage";
 
-/** Routes. Expects to be rendered inside <AuthProvider> and a router. */
+// Pages load on first visit, so the sign-in screen doesn't download the dashboard (and vice versa).
+const ComingSoonPage = lazy(() =>
+  import("./pages/ComingSoonPage").then((m) => ({ default: m.ComingSoonPage })),
+);
+const AssistantPage = lazy(() => import("./pages/AssistantPage").then((m) => ({ default: m.AssistantPage })));
+const DocumentsPage = lazy(() => import("./pages/DocumentsPage").then((m) => ({ default: m.DocumentsPage })));
+const HelpPage = lazy(() => import("./pages/HelpPage").then((m) => ({ default: m.HelpPage })));
+const LandingPage = lazy(() => import("./pages/LandingPage").then((m) => ({ default: m.LandingPage })));
+const MePage = lazy(() => import("./pages/MePage").then((m) => ({ default: m.MePage })));
+const PricingPage = lazy(() => import("./pages/PricingPage").then((m) => ({ default: m.PricingPage })));
+
+function Page({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="py-24 text-center text-muted-foreground">
+          Loading…
+        </p>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
+
+/** "/": the marketing page for visitors, the dashboard for signed-in people. */
+function RootRoute() {
+  const { status } = useAuth();
+  if (status === "signedIn") {
+    return (
+      <AppShell>
+        <HomePage />
+      </AppShell>
+    );
+  }
+  if (status === "loading") {
+    return (
+      <p role="status" className="py-24 text-center text-muted-foreground">
+        Checking your session…
+      </p>
+    );
+  }
+  return (
+    <PublicLayout>
+      <Page>
+        <LandingPage />
+      </Page>
+    </PublicLayout>
+  );
+}
+
+/** Routes. Expects to be rendered inside <AuthProvider>, <ThemeProvider> and a router. */
 export function App() {
   return (
     <Routes>
-      <Route element={<AppLayout />}>
+      <Route index element={<RootRoute />} />
+      <Route element={<PublicLayout />}>
+        <Route
+          path="pricing"
+          element={
+            <Page>
+              <PricingPage />
+            </Page>
+          }
+        />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+      <Route element={<AuthLayout />}>
         <Route path="sign-in" element={<SignInPage />} />
         {/* Emailed links land here first; it signs the visitor in, then continues to a same-site path. */}
         <Route path="auth/confirm" element={<AuthConfirmPage />} />
         {/* Handles signed-out visitors itself (sign-in form), so it is outside RequireAuth. */}
         <Route path="accept-invitation" element={<AcceptInvitationPage />} />
-        <Route element={<RequireAuth />}>
-          <Route index element={<HomePage />} />
-          <Route path="me" element={<MePage />} />
-          <Route path="documents" element={<DocumentsPage />} />
+      </Route>
+      <Route element={<RequireAuth />}>
+        <Route element={<AppShell />}>
+          <Route
+            path="me"
+            element={
+              <Page>
+                <MePage />
+              </Page>
+            }
+          />
+          <Route
+            path="documents"
+            element={
+              <Page>
+                <DocumentsPage />
+              </Page>
+            }
+          />
+          {/* One route (optional id) so the page stays mounted when a new conversation gets its URL. */}
+          <Route
+            path="assistant/:conversationId?"
+            element={
+              <Page>
+                <AssistantPage />
+              </Page>
+            }
+          />
+          <Route
+            path="requests"
+            element={
+              <Page>
+                <ComingSoonPage area="requests" />
+              </Page>
+            }
+          />
+          <Route
+            path="usage"
+            element={
+              <Page>
+                <ComingSoonPage area="usage" />
+              </Page>
+            }
+          />
+          <Route
+            path="help"
+            element={
+              <Page>
+                <HelpPage />
+              </Page>
+            }
+          />
         </Route>
-        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );

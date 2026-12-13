@@ -44,7 +44,7 @@ function readHash(): HashLink | null {
 }
 
 const linkClass =
-  "inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-white hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:outline-none";
+  "fy-primary fy-focus inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 text-[15px] font-medium disabled:cursor-not-allowed disabled:opacity-60";
 
 export function AuthConfirmPage() {
   const { status, verifyEmailLink, adoptLinkSession } = useAuth();
@@ -117,7 +117,7 @@ export function AuthConfirmPage() {
 
   if (!failed) {
     return (
-      <p role="status" className="py-12 text-center text-slate-600">
+      <p role="status" className="py-12 text-center text-muted-foreground">
         Confirming your link…
       </p>
     );
@@ -143,8 +143,8 @@ export function AuthConfirmPage() {
       : "Email links work once and expire after a while. Request a fresh link to continue.";
 
   return (
-    <div className="mx-auto w-full max-w-md py-6 sm:py-12">
-      <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
+    <div>
+      <div className="space-y-4">
         <h1
           ref={headingRef}
           tabIndex={-1}

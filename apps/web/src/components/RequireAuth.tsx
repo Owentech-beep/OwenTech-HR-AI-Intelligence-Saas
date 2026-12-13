@@ -11,7 +11,7 @@ export function RequireAuth() {
 
   if (status === "loading") {
     return (
-      <p role="status" className="py-12 text-center text-slate-600">
+      <p role="status" className="py-12 text-center text-muted-foreground">
         Checking your session…
       </p>
     );
