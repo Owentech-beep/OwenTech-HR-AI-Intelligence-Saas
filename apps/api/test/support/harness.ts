@@ -6,6 +6,9 @@ import { createSupabaseJwtVerifier } from "../../src/auth/jwt";
 import type { InviteMailer } from "../../src/auth/invite-mailer";
 import { createTenancyService } from "../../src/tenancy/service";
 import type { DataStore } from "../../src/tenancy/types";
+import { createKnowledgeService } from "../../src/knowledge/service";
+import type { KnowledgeStore } from "../../src/knowledge/types";
+import type { DocumentStorage } from "../../src/knowledge/storage";
 
 export const TEST_SUPABASE_URL = "https://test-project.supabase.example";
 export const TEST_ISSUER = `${TEST_SUPABASE_URL}/auth/v1`;
@@ -44,7 +47,12 @@ export class FakeMailer implements InviteMailer {
 
 export async function buildTestApp(
   store: DataStore,
-  opts: { now?: () => Date; rateLimits?: Partial<RateLimitSettings> } = {},
+  opts: {
+    now?: () => Date;
+    rateLimits?: Partial<RateLimitSettings>;
+    /** M3: mount the knowledge routes over this store and storage. */
+    knowledge?: { store: KnowledgeStore; storage: DocumentStorage; maxUploadBytes?: number };
+  } = {},
 ) {
   const keys = await createTestKeys();
   const logger = createLogger(process.env.TEST_LOG_LEVEL ?? "silent", "api-test"); // TEST_LOG_LEVEL=error to debug a 500
@@ -56,6 +64,15 @@ export async function buildTestApp(
     config: { inviteTtlHours: 168, inviteResendCooldownMinutes: 10 },
     now: opts.now,
   });
+  const knowledge = opts.knowledge
+    ? createKnowledgeService({
+        store: opts.knowledge.store,
+        storage: opts.knowledge.storage,
+        logger,
+        config: { maxUploadBytes: opts.knowledge.maxUploadBytes ?? 10 * 1024 * 1024 },
+        now: opts.now,
+      })
+    : undefined;
   const app = createApp({
     env: { APP_URL: "http://localhost:5173", NODE_ENV: "test" },
     logger,
@@ -67,6 +84,7 @@ export async function buildTestApp(
       service,
       logger,
     },
+    knowledge,
   });
   const tokenFor = (user: { id: string; email: string }) => keys.sign({ sub: user.id, email: user.email });
   return { app, mailer, keys, tokenFor };

@@ -23,7 +23,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - GitHub Actions CI: format check, lint, typecheck, unit tests.
 - **Exit:** `npm run lint && npm run typecheck && npm test` green locally and in CI; health endpoints tested; no secrets in client bundle (`VITE_` audit).
 
-## M2 — Authentication, tenancy, RLS and audit (release gate)
+## M2 — Authentication, tenancy, RLS and audit (release gate) ✅ (done — merged 2026-12-12)
 
 **Owner:** BE, reviewed by SEC
 
@@ -37,7 +37,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** unit (tenant resolver, RBAC), integration against dev Supabase (RLS), `tests/tenant-isolation/` suite started (Company A vs B for every resource so far).
 - **Exit:** 100% cross-tenant attempts denied; SEC review has no open high findings.
 
-## M3 — Private storage and document ingestion
+## M3 — Private storage and document ingestion (in progress — plan: `docs/plans/m3-documents-ingestion.md`)
 
 **Owner:** BE (storage, jobs) + AI (parsing, chunking)
 

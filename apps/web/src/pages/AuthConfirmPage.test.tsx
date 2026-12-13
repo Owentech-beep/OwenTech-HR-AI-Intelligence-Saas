@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 import type { VerifyLinkResult } from "../auth/AuthContext";
@@ -59,9 +59,8 @@ describe("AuthConfirmPage", () => {
       verifyEmailLink: vi.fn().mockResolvedValue("invalid"),
     });
     renderConfirm(`/auth/confirm?next=${NEXT}&token_hash=${token()}&type=invite`, auth);
-    expect(
-      await screen.findByRole("heading", { name: "This link has expired or was already used" }),
-    ).toHaveFocus();
+    const heading = await screen.findByRole("heading", { name: "This link has expired or was already used" });
+    await waitFor(() => expect(heading).toHaveFocus()); // focus moves in an effect after render
     fireEvent.click(screen.getByRole("link", { name: "Get a new sign-in link" }));
     expect(screen.getByText("Invitation page")).toBeInTheDocument();
   });
@@ -115,6 +114,15 @@ describe("AuthConfirmPage", () => {
     expect(
       screen.getByRole("heading", { name: "This link has expired or was already used" }),
     ).toBeInTheDocument();
+  });
+
+  it("explains a ?code= link that could not be used in this browser", () => {
+    renderConfirm(`/auth/confirm?next=%2F&code=abc123`, fakeAuth({ status: "signedOut", user: null }));
+    expect(
+      screen.getByRole("heading", { name: "Open the link in the browser you used to sign in" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Get a new sign-in link" }));
+    expect(screen.getByText("Sign-in page")).toBeInTheDocument();
   });
 
   describe("default Supabase email (tokens in the #hash)", () => {

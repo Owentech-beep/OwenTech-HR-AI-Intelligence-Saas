@@ -30,3 +30,23 @@ export function withUser<T>(database: Database, user: UserContext, fn: (tx: Exec
     return fn(tx);
   });
 }
+
+/**
+ * Background-worker transaction (M3, migration 0011): runs as the RLS-bound `app_worker` role. With a
+ * company id, RLS limits every query to that company exactly as for the API; with null, no tenant row is
+ * visible and only app.claim_next_job() is useful. app.user_id is always empty: worker actions are system
+ * actions (audit rows have no actor).
+ */
+export function withWorker<T>(
+  database: Database,
+  companyId: string | null,
+  fn: (tx: Executor) => Promise<T>,
+) {
+  return database.transaction(async (tx) => {
+    await tx.execute(sql`set local role app_worker`);
+    await tx.execute(
+      sql`select set_config('app.company_id', ${companyId ?? ""}, true), set_config('app.user_id', '', true)`,
+    );
+    return fn(tx);
+  });
+}

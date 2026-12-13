@@ -22,6 +22,8 @@ export interface RateLimitSettings {
   invitationsPerCompany: RateRule;
   /** GET /invitations/:id and POST /invitations/accept together, per user. */
   invitationActionsPerUser: RateRule;
+  /** POST /knowledge/documents and /versions together, per company (each creates a signed upload URL). */
+  uploadsPerCompany: RateRule;
   /** Tenant-mismatch audit rows per user; further mismatches are still rejected, just not audited again. */
   mismatchAuditsPerUser: RateRule;
 }
@@ -33,6 +35,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   user: { limit: 120, windowMs: MINUTE },
   invitationsPerCompany: { limit: 100, windowMs: 60 * MINUTE },
   invitationActionsPerUser: { limit: 30, windowMs: 10 * MINUTE },
+  uploadsPerCompany: { limit: 60, windowMs: 60 * MINUTE },
   mismatchAuditsPerUser: { limit: 20, windowMs: 10 * MINUTE },
 };
 
@@ -103,6 +106,7 @@ export interface RateLimiters {
   user: RequestHandler;
   invitations: RequestHandler;
   invitationActions: RequestHandler;
+  uploads: RequestHandler;
   mismatchAudits: WindowCounter;
 }
 
@@ -121,6 +125,10 @@ export function createRateLimiters(
     invitationActions: rateLimit(
       new WindowCounter(s.invitationActionsPerUser, now),
       (req) => req.auth && `user:${req.auth.userId}`,
+    ),
+    uploads: rateLimit(
+      new WindowCounter(s.uploadsPerCompany, now),
+      (req) => req.tenant && `company:${req.tenant.companyId}`,
     ),
     mismatchAudits: new WindowCounter(s.mismatchAuditsPerUser, now),
   };

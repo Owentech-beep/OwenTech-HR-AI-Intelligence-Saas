@@ -126,6 +126,21 @@ export function AuthConfirmPage() {
   // An expired invitation link can be replaced by signing in from the invitation page itself.
   const retryPath = next.startsWith("/accept-invitation") ? next : "/sign-in";
   const transient = result === "failed";
+  // A `?code=` link the Supabase client could not exchange: usually opened in another browser or app (the
+  // code only works where the link was requested), or a link that was already used.
+  const codeNotExchanged =
+    !transient && !linkError && !tokenHash && !hashTokens && !!params.get("code") && status === "signedOut";
+
+  const heading = transient
+    ? "We couldn’t confirm your link"
+    : codeNotExchanged
+      ? "Open the link in the browser you used to sign in"
+      : "This link has expired or was already used";
+  const message = transient
+    ? "Check your connection and try again."
+    : codeNotExchanged
+      ? "For security, a sign-in link works once, and only in the browser where you asked for it. Request a new link here, then open the email in this same browser and click the newest link."
+      : "Email links work once and expire after a while. Request a fresh link to continue.";
 
   return (
     <div className="mx-auto w-full max-w-md py-6 sm:py-12">
@@ -135,15 +150,13 @@ export function AuthConfirmPage() {
           tabIndex={-1}
           className="text-xl font-semibold text-balance focus-visible:rounded focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none"
         >
-          {transient ? "We couldn’t confirm your link" : "This link has expired or was already used"}
+          {heading}
         </h1>
         <Notice
           tone={transient ? "warning" : "error"}
           title={transient ? "Connection problem" : "Link not valid"}
         >
-          {transient
-            ? "Check your connection and try again."
-            : "Email links work once and expire after a while. Request a fresh link to continue."}
+          {message}
         </Notice>
         {transient ? (
           <button

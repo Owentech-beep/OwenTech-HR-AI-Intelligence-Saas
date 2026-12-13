@@ -3,13 +3,21 @@ import {
   COMPANY_SELECTION_HEADER,
   errorEnvelopeSchema,
   acceptInvitationResponseSchema,
+  documentUploadResponseSchema,
   healthLiveSchema,
+  knowledgeDocumentSchema,
+  listDocumentsResponseSchema,
   invitationPreviewSchema,
   meResponseSchema,
   type AcceptInvitationResponse,
+  type CreateDocumentRequest,
+  type CreateDocumentVersionRequest,
+  type DocumentUploadResponse,
   type ErrorCode,
   type HealthLive,
   type InvitationPreview,
+  type KnowledgeDocument,
+  type ListDocumentsResponse,
   type MeResponse,
 } from "@owentech/shared";
 import { getSelectedCompanyId } from "./companySelection";
@@ -65,10 +73,15 @@ export function apiPost<T>(
   return apiRequest("POST", path, schema, options, body);
 }
 
+/** Typed DELETE that expects an empty (204) success response. */
+export async function apiDelete(path: string, options: ApiRequestOptions): Promise<void> {
+  await apiRequest("DELETE", path, null, options);
+}
+
 async function apiRequest<T>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   path: string,
-  schema: ResponseSchema<T>,
+  schema: ResponseSchema<T> | null,
   { accessToken, companyId = getSelectedCompanyId(), signal }: ApiRequestOptions,
   requestBody?: unknown,
 ): Promise<T> {
@@ -96,6 +109,7 @@ async function apiRequest<T>(
     throw new ApiError(res.status, null, `API responded with ${res.status}`, null);
   }
 
+  if (schema === null) return undefined as T;
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     throw new ApiError(res.status, null, "The API response did not match the expected format.", null);
@@ -127,4 +141,44 @@ export function acceptInvitation(
     ...options,
     companyId: null,
   });
+}
+
+// ── Knowledge base (M3) ──────────────────────────────────────────────────────
+// The company comes from the stored selection; the API checks it against the user's memberships and role.
+
+const DOCUMENTS = "/knowledge/documents";
+const documentPath = (id: string) => `${DOCUMENTS}/${encodeURIComponent(id)}`;
+
+export function listDocuments(
+  options: ApiRequestOptions & { includeArchived?: boolean },
+): Promise<ListDocumentsResponse> {
+  const query = options.includeArchived ? "?includeArchived=true" : "";
+  return apiGet(`${DOCUMENTS}${query}`, listDocumentsResponseSchema, options);
+}
+
+/** Creates version 1 in `uploading` and returns a one-time upload target chosen by the server. */
+export function createDocument(
+  body: CreateDocumentRequest,
+  options: ApiRequestOptions,
+): Promise<DocumentUploadResponse> {
+  return apiPost(DOCUMENTS, body, documentUploadResponseSchema, options);
+}
+
+/** Starts the next version of an existing document (same group). */
+export function createDocumentVersion(
+  documentId: string,
+  body: CreateDocumentVersionRequest,
+  options: ApiRequestOptions,
+): Promise<DocumentUploadResponse> {
+  return apiPost(`${documentPath(documentId)}/versions`, body, documentUploadResponseSchema, options);
+}
+
+/** Tells the API the upload finished; it checks the stored file and queues processing. */
+export function requestIngest(documentId: string, options: ApiRequestOptions): Promise<KnowledgeDocument> {
+  return apiPost(`${documentPath(documentId)}/ingest`, {}, knowledgeDocumentSchema, options);
+}
+
+/** Archives every version of the document. Files stay in private storage. */
+export function archiveDocument(documentId: string, options: ApiRequestOptions): Promise<void> {
+  return apiDelete(documentPath(documentId), options);
 }

@@ -27,6 +27,9 @@ export const PERMISSIONS = [
   "members.update",
   "invitations.create",
   "invitations.revoke",
+  // M3: HR knowledge base (spec §6 "Upload/manage HR documents": company admin + HR manager).
+  "knowledge.read",
+  "knowledge.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -38,9 +41,18 @@ export const ROLE_PERMISSIONS: Record<CompanyRole, readonly Permission[]> = {
     "members.update",
     "invitations.create",
     "invitations.revoke",
+    "knowledge.read",
+    "knowledge.manage",
   ],
   // "Limited/invite if configured" — the per-company setting is checked in canInviteRole().
-  hr_manager: ["company.read", "members.read", "invitations.create", "invitations.revoke"],
+  hr_manager: [
+    "company.read",
+    "members.read",
+    "invitations.create",
+    "invitations.revoke",
+    "knowledge.read",
+    "knowledge.manage",
+  ],
   line_manager: ["company.read"],
   employee: ["company.read"],
 };

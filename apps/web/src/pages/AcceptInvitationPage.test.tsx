@@ -81,7 +81,9 @@ describe("AcceptInvitationPage", () => {
     window.localStorage.setItem("owentech.selectedCompanyId", IDS.companyB);
     fetchMock.mockResolvedValue(jsonResponse(preview()));
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Join Acacia Logistics" })).toHaveFocus();
+    const heading = await screen.findByRole("heading", { name: "Join Acacia Logistics" });
+    // Focus moves in an effect just after the heading renders; under load the two can land in separate ticks.
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByText("HR manager")).toBeInTheDocument();
     expect(screen.getByText("19 December 2026")).toBeInTheDocument();
     expect(screen.getByText("thandi@example.test")).toBeInTheDocument();

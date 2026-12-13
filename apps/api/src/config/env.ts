@@ -26,6 +26,21 @@ const envSchema = z.object({
   ),
   INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
   INVITE_RESEND_COOLDOWN_MINUTES: z.coerce.number().int().min(0).max(1440).default(10),
+  // M3 — knowledge base. The bucket (migration 0012) caps uploads at 10 MB, so the API limit may be lower,
+  // never higher.
+  SUPABASE_STORAGE_BUCKET: z.preprocess(
+    blankAsUnset,
+    z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{1,62}$/)
+      .default("hr-knowledge-private"),
+  ),
+  KNOWLEDGE_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(10).default(10),
+  KNOWLEDGE_MAX_PAGES: z.coerce.number().int().min(1).max(2000).default(300),
+  // Worker (apps/api/src/worker.ts).
+  WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(200).max(60_000).default(2000),
+  WORKER_LEASE_SECONDS: z.coerce.number().int().min(60).max(3600).default(300),
+  INGEST_TIMEOUT_MS: z.coerce.number().int().min(5000).max(600_000).default(120_000),
 });
 
 export type Env = z.infer<typeof envSchema>;

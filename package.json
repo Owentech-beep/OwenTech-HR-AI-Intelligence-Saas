@@ -11,13 +11,15 @@
     "apps/web"
   ],
   "scripts": {
-    "dev": "concurrently -n api,web -c blue,magenta \"npm run dev -w @owentech/api\" \"npm run dev -w @owentech/web\"",
+    "dev": "concurrently -n api,worker,web -c blue,yellow,magenta \"npm run dev -w @owentech/api\" \"npm run dev:worker -w @owentech/api\" \"npm run dev -w @owentech/web\"",
+    "dev:worker": "npm run dev:worker -w @owentech/api",
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint . && node scripts/check-client-env.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "test:integration": "npm run test:integration -w @owentech/api",
     "db:migrate": "node --env-file-if-exists=.env scripts/db-migrate.mjs",
+    "dev:bootstrap": "node --env-file-if-exists=.env scripts/dev-bootstrap.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
