@@ -169,7 +169,7 @@ describe("AssistantPage", () => {
     });
   });
 
-  it("shows an abstention calmly, with the HR request button disabled until M6", async () => {
+  it("shows an abstention calmly, with a link to a pre-filled HR request", async () => {
     stubApi({
       [`GET /conversations/${CONV_ID}`]: () =>
         jsonResponse({
@@ -190,8 +190,10 @@ describe("AssistantPage", () => {
 
     const card = await screen.findByRole("article", { name: "The assistant couldn’t answer" });
     expect(within(card).getByText("This is a decision for HR, not for the assistant.")).toBeInTheDocument();
-    expect(within(card).getByRole("button", { name: "Create HR request" })).toBeDisabled();
-    expect(within(card).getByText("Coming soon — please contact HR directly.")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Create HR request" })).toHaveAttribute(
+      "href",
+      `/requests/new?from=${BOT_MSG}`,
+    );
   });
 
   it("renders HTML in answers and sources as plain text", async () => {

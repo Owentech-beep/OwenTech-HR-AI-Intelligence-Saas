@@ -17,6 +17,8 @@ import {
 } from "../knowledge/types";
 import { EmbeddingError, type EmbeddingProvider } from "../ai/embeddings";
 import type { KnowledgeMimeType } from "@owentech/shared";
+import { EmailError, unconfiguredEmailSender, type EmailSender } from "../notifications/email";
+import { NOTIFY_EMAIL_JOB_TYPE, notifyPayloadSchema, renderEmail } from "../requests/notifications";
 
 /**
  * Background worker (ADR-007, Technical Spec §13). One job at a time per process:
@@ -48,12 +50,17 @@ export interface WorkerDeps {
   config: WorkerConfig;
   workerId?: string;
   now?: () => Date;
+  /**
+   * M6: sends notify.email jobs. Without it (or with the unconfigured sender) those jobs finish as
+   * cancelled / email_not_configured.
+   */
+  email?: { sender: EmailSender; appUrl: string };
   /** Test seam: replace the CPU pipeline. */
   process?: (buf: Buffer, mime: KnowledgeMimeType, limits: IngestionLimits) => Promise<ProcessedDocument>;
 }
 
 export type JobOutcome =
-  "activated" | "embedded" | "failed" | "retry_scheduled" | "dead" | "skipped" | "lease_lost";
+  "activated" | "embedded" | "sent" | "failed" | "retry_scheduled" | "dead" | "skipped" | "lease_lost";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -319,6 +326,70 @@ export function createWorker(deps: WorkerDeps) {
     }
   }
 
+  /**
+   * M6: one email per recipient for an HR request event. The payload holds ids, a number, a category and a
+   * status only; addresses come from app.member_emails() (active members of the job's company) and are never
+   * logged. Resend's Idempotency-Key (job id + user id) means a retried job doesn't send twice.
+   */
+  async function runNotify(job: ClaimedJob): Promise<JobOutcome> {
+    const finish = (
+      outcome:
+        | { status: "succeeded" | "failed" | "dead" | "cancelled"; errorCode?: string | null }
+        | { status: "queued"; runAfter: Date; errorCode: string },
+    ) =>
+      store.asCompany(job.companyId, async (s) => {
+        if (!(await s.finishJob(job.id, workerId, outcome))) throw new LeaseLostError();
+      });
+    const parsed = notifyPayloadSchema.safeParse(job.payload);
+    if (!parsed.success) {
+      await finish({ status: "failed", errorCode: "invalid_payload" });
+      return "failed";
+    }
+    if (job.exhausted) {
+      await finish({ status: "dead", errorCode: "retries_exhausted" });
+      return "dead";
+    }
+    const sender = deps.email?.sender ?? unconfiguredEmailSender;
+    if (!sender.configured || !deps.email) {
+      await finish({ status: "cancelled", errorCode: "email_not_configured" });
+      return "skipped";
+    }
+    const p = parsed.data;
+    const recipients = await store.asCompany(job.companyId, (s) => s.memberEmails(p.recipients));
+    if (recipients.length === 0) {
+      await finish({ status: "cancelled", errorCode: "no_recipients" });
+      return "skipped";
+    }
+    const email = renderEmail(p, deps.email.appUrl);
+    try {
+      for (const r of recipients) {
+        await sender.send({ to: r.email, ...email, idempotencyKey: `${job.id}:${r.userId}` });
+      }
+      await finish({ status: "succeeded" });
+      return "sent";
+    } catch (err) {
+      if (err instanceof LeaseLostError) throw err;
+      const e = err instanceof EmailError ? err : null;
+      if (!e) logger.error({ jobId: job.id, err }, "notify job error");
+      else
+        logger.warn({ jobId: job.id, attempt: job.attempts, code: e.code, status: e.status }, "email failed");
+      if (e && !e.retryable) {
+        await finish({ status: "failed", errorCode: "email_rejected" });
+        return "failed";
+      }
+      if (job.attempts >= job.maxAttempts) {
+        await finish({ status: "dead", errorCode: "email_unavailable" });
+        return "dead";
+      }
+      await finish({
+        status: "queued",
+        runAfter: new Date(now().getTime() + backoffMs(job.attempts)),
+        errorCode: "email_unavailable",
+      });
+      return "retry_scheduled";
+    }
+  }
+
   async function handle(job: ClaimedJob): Promise<JobOutcome> {
     const started = Date.now();
     let outcome: JobOutcome;
@@ -328,7 +399,9 @@ export function createWorker(deps: WorkerDeps) {
           ? await runIngest(job)
           : job.type === EMBED_JOB_TYPE
             ? await runEmbed(job)
-            : "skipped";
+            : job.type === NOTIFY_EMAIL_JOB_TYPE
+              ? await runNotify(job)
+              : "skipped";
     } catch (err) {
       if (err instanceof LeaseLostError) {
         outcome = "lease_lost";
@@ -354,7 +427,11 @@ export function createWorker(deps: WorkerDeps) {
 
   /** Claims and runs at most one job. Returns null when the queue was empty. */
   async function tick(): Promise<JobOutcome | null> {
-    const job = await store.claimNextJob(workerId, [INGEST_JOB_TYPE, EMBED_JOB_TYPE], config.leaseSeconds);
+    const job = await store.claimNextJob(
+      workerId,
+      [INGEST_JOB_TYPE, EMBED_JOB_TYPE, NOTIFY_EMAIL_JOB_TYPE],
+      config.leaseSeconds,
+    );
     if (!job) return null;
     return handle(job);
   }

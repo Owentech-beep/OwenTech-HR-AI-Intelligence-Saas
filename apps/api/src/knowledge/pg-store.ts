@@ -411,6 +411,18 @@ function workerScope(tx: Executor, companyId: string): WorkerScope {
     async recordAudit(event) {
       await tx.insert(auditEvents).values({ ...prepareAuditEvent(event), companyId, actorUserId: null });
     },
+
+    async memberEmails(userIds) {
+      if (userIds.length === 0) return [];
+      const ids = sql.join(
+        userIds.map((id) => sql`${id}`),
+        sql`, `,
+      );
+      const found = (await tx.execute(
+        sql`select user_id, email from app.member_emails(array[${ids}]::uuid[])`,
+      )) as unknown as { user_id: string; email: string }[];
+      return found.map((r) => ({ userId: r.user_id, email: r.email }));
+    },
   };
 }
 

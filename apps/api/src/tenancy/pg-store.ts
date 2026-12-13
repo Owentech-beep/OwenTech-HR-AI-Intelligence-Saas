@@ -63,6 +63,7 @@ const companyColumns = {
   timezone: companies.timezone,
   planCode: companies.planCode,
   hrManagersCanInvite: companies.hrManagersCanInvite,
+  hrRequestEmails: companies.hrRequestEmails,
 };
 
 const memberColumns = {
@@ -111,6 +112,7 @@ function tenantScope(tx: Executor, ctx: TenantContext): TenantScope {
       if (patch.name !== undefined) set.name = patch.name;
       if (patch.timezone !== undefined) set.timezone = patch.timezone;
       if (patch.hrManagersCanInvite !== undefined) set.hrManagersCanInvite = patch.hrManagersCanInvite;
+      if (patch.hrRequestEmails !== undefined) set.hrRequestEmails = patch.hrRequestEmails;
       const rows = await tx.update(companies).set(set).where(eq(companies.id, cid)).returning(companyColumns);
       return rows[0] ?? null;
     },

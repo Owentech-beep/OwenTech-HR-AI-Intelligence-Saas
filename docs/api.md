@@ -193,6 +193,44 @@ Eval set: `tests/ai-evals/v1` (two fictional companies, 18 cases covering Techni
 - `npm run ai:eval`: live Voyage + Claude, about US$0.05–0.30 a run, not in CI. Writes
   `tests/ai-evals/results/<date>.md`. Gate: ≥80% of cases pass and zero invented citations.
 
+## HR requests (M6)
+
+Plan: `docs/plans/m6-hr-requests.md`. Schemas: `packages/shared/src/requests.ts`.
+
+- **Permissions:** every company role holds `requests.create`. Company admins and HR managers also hold
+  `requests.manage`.
+- **Visibility:** employees and line managers see only the requests they raised. Admins and HR managers see the
+  whole company's. A request the caller can't see answers `404`.
+- **Database:** migration `0015` and policy `0005` enforce the same rules with RLS and a guard trigger.
+
+| Method & path                    | Who           | Purpose                                                                                                                                                          |
+| -------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /hr-requests`              | everyone      | `{ subject, description, category, sourceMessageId? }` → `201`, or `200` + `existing: true`                                                                      |
+| `GET /hr-requests`               | everyone      | Own requests, or the company's for HR. Filters: `status` (comma list), `category`, `assignee` (`me`, `unassigned` or an id), `from`/`to` dates, `mine`, `cursor` |
+| `GET /hr-requests/assignees`     | HR            | Active admins and HR managers                                                                                                                                    |
+| `GET /hr-requests/:id`           | requester, HR | Request, replies and `can` flags (what the caller may do)                                                                                                        |
+| `PATCH /hr-requests/:id`         | HR; requester | HR: `status`, `assignedToUserId`, `priority`, `category`, `dueAt`. Requester: `{ status: "closed" }` only                                                        |
+| `POST /hr-requests/:id/comments` | requester, HR | `{ body }`. A requester's reply moves "waiting for employee" back to "in progress", and reopens a resolved request within 14 days                                |
+
+**Rules:**
+
+- **Status changes:** see the plan's table. An invalid move answers `409 CONFLICT`. Closed is final.
+- **Assignees:** only active admins and HR managers (`400` otherwise).
+- **Sensitive data:** South African ID numbers in a subject, description or reply are rejected (`400`).
+- **Linking a chat answer:** `sourceMessageId` must be the caller's own abstained assistant message, otherwise
+  `404`. HR never gets the link to the employee's chat.
+- **Rate limits:** 10 new requests per user per hour, and 60 replies per user per hour.
+- **Audit:** `hr_request.created`, `.updated` and `.commented`, with numbers, codes and ids only. Never the text.
+
+**Email:**
+
+- A `notify.email` job is written in the same transaction as the change.
+- The templates are `request_created`, `request_status`, `request_comment` and `request_assigned`. Emails carry
+  only the request number, category and status, plus a link.
+- The worker sends them through Resend when `EMAIL_PROVIDER_API_KEY` and `EMAIL_FROM` are set. Otherwise the jobs
+  finish as `cancelled / email_not_configured`.
+- Company admins can turn emails off with `PATCH /company { hrRequestEmails: false }`.
+
 ## Supabase setup (once per project)
 
 Required, in the Supabase dashboard:

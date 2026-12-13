@@ -18,6 +18,7 @@ export const companies = pgTable("companies", {
   billingStatus: text("billing_status").notNull(),
   timezone: text("timezone").notNull(),
   hrManagersCanInvite: boolean("hr_managers_can_invite").notNull(),
+  hrRequestEmails: boolean("hr_request_emails").notNull(),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });

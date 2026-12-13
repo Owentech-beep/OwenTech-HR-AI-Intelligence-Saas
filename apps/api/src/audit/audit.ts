@@ -36,6 +36,10 @@ export const AUDIT_METADATA_ALLOWLIST = {
   // M4: chunks of an active document (re-)embedded in place (backfill / model change).
   "document.embedded": ["version", "chunkCount", "embeddingModel", "embeddingUsage"],
   "document.ingest_failed": ["version", "failureCode", "attempts"],
+  // M6 HR requests: numbers, codes and ids only — never subjects, descriptions or comment text.
+  "hr_request.created": ["number", "category", "source"],
+  "hr_request.updated": ["number", "fields", "fromStatus", "toStatus", "assignedToUserId"],
+  "hr_request.commented": ["number", "fromHr", "fromStatus", "toStatus"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type AuditAction = keyof typeof AUDIT_METADATA_ALLOWLIST;

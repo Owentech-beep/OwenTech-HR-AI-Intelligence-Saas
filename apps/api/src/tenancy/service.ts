@@ -48,6 +48,7 @@ export const toCompanyResponse = (c: CompanyRecord): CompanyResponse => ({
   timezone: c.timezone,
   planCode: c.planCode,
   hrManagersCanInvite: c.hrManagersCanInvite,
+  hrRequestEmails: c.hrRequestEmails,
 });
 
 export const toMember = (m: MemberRecord): Member => ({

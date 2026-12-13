@@ -382,6 +382,12 @@ export class FakeKnowledgeWorld {
       recordAudit: async (event) => {
         this.state.audit.push({ ...prepareAuditEvent(event), companyId, actorUserId: null });
       },
+      // Mirrors app.member_emails(): active members of THIS company only.
+      memberEmails: async (userIds) =>
+        userIds.flatMap((userId) => {
+          const email = this.activeMembers.get(companyId)?.get(userId);
+          return email ? [{ userId, email }] : [];
+        }),
     };
   }
 
@@ -448,6 +454,41 @@ export class FakeKnowledgeWorld {
     return id;
   }
   /** Queues a job directly (e.g. the migration-0013 backfill). */
+  /** Active members' emails per company (what app.member_emails can see). companyId → userId → email. */
+  activeMembers = new Map<string, Map<string, string>>();
+  addActiveMember(companyId: string, userId: string, email: string) {
+    if (!this.activeMembers.has(companyId)) this.activeMembers.set(companyId, new Map());
+    this.activeMembers.get(companyId)!.set(userId, email);
+  }
+  /** Inserts a job like the API's `on conflict (company_id, idempotency_key) do nothing`. */
+  enqueue(
+    companyId: string,
+    job: {
+      type: string;
+      idempotencyKey: string;
+      payload: Record<string, unknown>;
+      correlationId: string | null;
+    },
+  ): boolean {
+    if (this.state.jobs.some((j) => j.companyId === companyId && j.idempotencyKey === job.idempotencyKey))
+      return false;
+    this.state.jobs.push({
+      id: randomUUID(),
+      companyId,
+      type: job.type,
+      idempotencyKey: job.idempotencyKey,
+      payload: structuredClone(job.payload),
+      status: "queued",
+      attempts: 0,
+      maxAttempts: 3,
+      runAfter: this.clock(),
+      lockedUntil: null,
+      lockedBy: null,
+      lastErrorCode: null,
+      correlationId: job.correlationId,
+    });
+    return true;
+  }
   queueJob(companyId: string, type: string, documentId: string, key = `${type}:${documentId}`) {
     const id = randomUUID();
     this.state.jobs.push({

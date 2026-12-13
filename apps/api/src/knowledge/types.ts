@@ -187,6 +187,11 @@ export interface WorkerScope {
       | { status: "queued"; runAfter: Date; errorCode: string },
   ): Promise<boolean>;
   recordAudit(event: AuditEventInput): Promise<void>;
+  /**
+   * M6: email addresses of the given users who are ACTIVE members of this company (app.member_emails). Used
+   * only to send notify.email jobs; addresses are never logged or stored.
+   */
+  memberEmails(userIds: string[]): Promise<{ userId: string; email: string }[]>;
 }
 
 export interface WorkerStore {

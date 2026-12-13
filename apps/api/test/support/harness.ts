@@ -13,6 +13,8 @@ import type { EmbeddingProvider } from "../../src/ai/embeddings";
 import { createAssistantService, type AssistantConfig } from "../../src/assistant/service";
 import type { AssistantStore } from "../../src/assistant/types";
 import type { ChatModelProvider } from "../../src/ai/chat-provider";
+import { createRequestService } from "../../src/requests/service";
+import type { RequestStore } from "../../src/requests/types";
 
 export const TEST_ASSISTANT_CONFIG: AssistantConfig = {
   fastModel: "claude-haiku-5-5",
@@ -81,6 +83,8 @@ export async function buildTestApp(
       provider?: ChatModelProvider;
       config?: Partial<AssistantConfig>;
     };
+    /** M6: mount the HR request routes. */
+    requests?: { store: RequestStore };
   } = {},
 ) {
   const keys = await createTestKeys();
@@ -117,6 +121,9 @@ export async function buildTestApp(
           now: opts.now,
         })
       : undefined;
+  const requests = opts.requests
+    ? createRequestService({ store: opts.requests.store, logger, now: opts.now })
+    : undefined;
   const app = createApp({
     env: { APP_URL: "http://localhost:5173", NODE_ENV: "test" },
     logger,
@@ -130,6 +137,7 @@ export async function buildTestApp(
     },
     knowledge,
     assistant,
+    requests,
   });
   const tokenFor = (user: { id: string; email: string }) => keys.sign({ sub: user.id, email: user.email });
   return { app, mailer, keys, tokenFor };

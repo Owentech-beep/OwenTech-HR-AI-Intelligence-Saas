@@ -20,6 +20,13 @@ const DocumentsPage = lazy(() => import("./pages/DocumentsPage").then((m) => ({ 
 const HelpPage = lazy(() => import("./pages/HelpPage").then((m) => ({ default: m.HelpPage })));
 const LandingPage = lazy(() => import("./pages/LandingPage").then((m) => ({ default: m.LandingPage })));
 const MePage = lazy(() => import("./pages/MePage").then((m) => ({ default: m.MePage })));
+const RequestsPage = lazy(() => import("./pages/RequestsPage").then((m) => ({ default: m.RequestsPage })));
+const NewRequestPage = lazy(() =>
+  import("./pages/NewRequestPage").then((m) => ({ default: m.NewRequestPage })),
+);
+const RequestDetailPage = lazy(() =>
+  import("./pages/RequestDetailPage").then((m) => ({ default: m.RequestDetailPage })),
+);
 const PricingPage = lazy(() => import("./pages/PricingPage").then((m) => ({ default: m.PricingPage })));
 
 function Page({ children }: { children: ReactNode }) {
@@ -116,7 +123,23 @@ export function App() {
             path="requests"
             element={
               <Page>
-                <ComingSoonPage area="requests" />
+                <RequestsPage />
+              </Page>
+            }
+          />
+          <Route
+            path="requests/new"
+            element={
+              <Page>
+                <NewRequestPage />
+              </Page>
+            }
+          />
+          <Route
+            path="requests/:requestId"
+            element={
+              <Page>
+                <RequestDetailPage />
               </Page>
             }
           />
