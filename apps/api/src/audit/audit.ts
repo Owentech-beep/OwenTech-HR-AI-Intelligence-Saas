@@ -25,7 +25,16 @@ export const AUDIT_METADATA_ALLOWLIST = {
   "document.ingest_requested": ["version"],
   "document.updated": ["fields"],
   "document.archived": ["versions"],
-  "document.activated": ["version", "chunkCount", "pageCount", "supersededDocumentId"],
+  "document.activated": [
+    "version",
+    "chunkCount",
+    "pageCount",
+    "supersededDocumentId",
+    "embeddingModel",
+    "embeddingUsage",
+  ],
+  // M4: chunks of an active document (re-)embedded in place (backfill / model change).
+  "document.embedded": ["version", "chunkCount", "embeddingModel", "embeddingUsage"],
   "document.ingest_failed": ["version", "failureCode", "attempts"],
 } as const satisfies Record<string, readonly string[]>;
 

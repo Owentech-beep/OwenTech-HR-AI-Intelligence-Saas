@@ -11,6 +11,7 @@ import {
 import { FakeDataStore } from "./support/fake-store";
 import { buildTestApp } from "./support/harness";
 import { FakeDocumentStorage, FakeKnowledgeWorld } from "./support/fake-knowledge";
+import { FakeEmbedder } from "./support/fake-embedder";
 import { makePdf, policySentences } from "./support/document-fixtures";
 import { createLogger } from "../src/lib/logger";
 import { createWorker } from "../src/worker/runner";
@@ -55,6 +56,7 @@ beforeEach(async () => {
   worker = createWorker({
     store: world.workerStore(),
     storage,
+    embedder: new FakeEmbedder(),
     logger,
     now: () => clock,
     workerId: "test-worker",
@@ -334,6 +336,7 @@ describe("worker", () => {
     const slow = createWorker({
       store: world.workerStore(),
       storage,
+      embedder: new FakeEmbedder(),
       logger,
       now: () => clock,
       workerId: "slow",
@@ -482,6 +485,7 @@ describe("edit and archive", () => {
     const racing = createWorker({
       store: world.workerStore(),
       storage,
+      embedder: new FakeEmbedder(),
       logger,
       now: () => clock,
       workerId: "racing",

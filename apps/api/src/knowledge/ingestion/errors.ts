@@ -23,6 +23,8 @@ export const INGESTION_FAILURES = {
   retries_exhausted: "The document couldn't be processed after several attempts. Upload it again.",
   replaced_before_upload: "A newer version was started before this upload finished.",
   storage_unavailable: "File storage was unavailable. Try again.",
+  // M4: the embedding provider failed (outage, rate limit, configuration). Retried before this is shown.
+  embedding_unavailable: "The search index couldn't be built. Try again later.",
 } as const;
 
 export type IngestionFailureCode = keyof typeof INGESTION_FAILURES;

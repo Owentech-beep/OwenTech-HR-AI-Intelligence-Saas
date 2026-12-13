@@ -41,6 +41,19 @@ const envSchema = z.object({
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(200).max(60_000).default(2000),
   WORKER_LEASE_SECONDS: z.coerce.number().int().min(60).max(3600).default(300),
   INGEST_TIMEOUT_MS: z.coerce.number().int().min(5000).max(600_000).default(120_000),
+  // M4 — embeddings (ADR-006) and retrieval. Server-only key; the vector dimension is fixed at 1024 by the
+  // database column, so it is a constant (EMBEDDING_DIMENSION), not a setting.
+  VOYAGE_API_KEY: z.preprocess(blankAsUnset, z.string().min(10).optional()),
+  VOYAGE_EMBEDDING_MODEL: z.preprocess(
+    blankAsUnset,
+    z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+      .default("voyage-4-lite"),
+  ),
+  VOYAGE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
+  /** Cosine similarity a passage needs to count as relevant (calibrated with `npm run knowledge:spot-check`). */
+  KNOWLEDGE_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.35),
 });
 
 export type Env = z.infer<typeof envSchema>;

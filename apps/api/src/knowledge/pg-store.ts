@@ -5,8 +5,11 @@ import { auditEvents, documentChunks, jobs, knowledgeDocuments } from "../db/sch
 import { prepareAuditEvent } from "../audit/audit";
 import { AppError } from "../lib/app-error";
 import { mapDbError } from "../tenancy/pg-store";
+import { toPgVector } from "../ai/embeddings";
 import type { TenantContext } from "../tenancy/types";
 import type {
+  ChunkHit,
+  ChunkSearch,
   ClaimedJob,
   DocumentRecord,
   KnowledgeScope,
@@ -171,7 +174,108 @@ function knowledgeScope(tx: Executor, ctx: TenantContext): KnowledgeScope {
         .insert(auditEvents)
         .values({ ...prepareAuditEvent(event), companyId: cid, actorUserId: ctx.userId });
     },
+
+    searchChunks: (search) => searchChunks(tx, cid, search),
   };
+}
+
+interface SearchRow extends Record<string, unknown> {
+  chunk_id: string;
+  document_id: string;
+  title: string;
+  category: DocumentRecord["category"];
+  version: number;
+  chunk_index: number;
+  page_number: number | null;
+  section_title: string | null;
+  content_text: string;
+  similarity: number | string;
+  keyword_match: boolean;
+  score: number | string;
+}
+
+/**
+ * Hybrid retrieval in ONE statement (M4 plan §4). Tenant safety: every table reference is filtered by
+ * `company_id = <ctx company>` in the WHERE clause, on top of RLS (the statement runs as app_api).
+ *   docs  — this company's active documents that are in effect today (optional category);
+ *   vec   — nearest chunks by cosine distance (exact scan within the company, no approximate index);
+ *   kw    — chunks matching ANY query word (English stemming; section titles weigh more);
+ *   fused — reciprocal rank fusion (k = 60), then the similarity threshold, then the limit.
+ * The keyword query is built from Postgres' own lexemes with everything but letters/digits removed, so no
+ * user input is ever parsed as tsquery syntax.
+ */
+async function searchChunks(tx: Executor, cid: string, search: ChunkSearch): Promise<ChunkHit[]> {
+  const vec = toPgVector(search.vector);
+  const rows = (await tx.execute(sql`
+    with q as (
+      select ${vec}::extensions.vector as v,
+             to_tsquery('simple', array_to_string(array(
+               select distinct x from (
+                 select regexp_replace(l, '[^[:alnum:]]+', '', 'g') as x
+                 from unnest(tsvector_to_array(to_tsvector('english'::regconfig, ${search.text}))) as l
+               ) words where x <> ''
+             ), ' | ')) as tsq
+    ),
+    docs as (
+      select d.id, d.title, d.category, d.version
+      from public.knowledge_documents d
+      where d.company_id = ${cid}
+        and d.status = 'active'
+        and (d.effective_from is null or d.effective_from <= ${search.today}::date)
+        and (d.effective_to is null or d.effective_to >= ${search.today}::date)
+        and (${search.category}::text is null or d.category = ${search.category}::text)
+    ),
+    vec as (
+      select c.id, row_number() over (order by c.embedding operator(extensions.<=>) q.v, c.id) as rnk
+      from public.document_chunks c
+      join docs on docs.id = c.document_id
+      cross join q
+      where c.company_id = ${cid} and c.embedding is not null
+      order by c.embedding operator(extensions.<=>) q.v, c.id
+      limit ${search.candidates}
+    ),
+    kw as (
+      select c.id, row_number() over (order by ts_rank_cd(c.content_tsv, q.tsq) desc, c.id) as rnk
+      from public.document_chunks c
+      join docs on docs.id = c.document_id
+      cross join q
+      where c.company_id = ${cid} and c.content_tsv @@ q.tsq
+      order by ts_rank_cd(c.content_tsv, q.tsq) desc, c.id
+      limit ${search.candidates}
+    ),
+    fused as (
+      select c.id as chunk_id, c.document_id, docs.title, docs.category, docs.version, c.chunk_index,
+             c.page_number, c.section_title, c.content_text,
+             1 - (c.embedding operator(extensions.<=>) q.v) as similarity,
+             kw.id is not null as keyword_match,
+             coalesce(1.0 / (60 + vec.rnk), 0) + coalesce(1.0 / (60 + kw.rnk), 0) as score
+      from (select id from vec union select id from kw) ids
+      join public.document_chunks c on c.id = ids.id and c.company_id = ${cid}
+      join docs on docs.id = c.document_id
+      cross join q
+      left join vec on vec.id = c.id
+      left join kw on kw.id = c.id
+      where c.embedding is not null
+    )
+    select * from fused
+    where similarity >= ${search.minSimilarity}
+    order by score desc, similarity desc, chunk_id
+    limit ${search.limit}`)) as unknown as SearchRow[];
+
+  return rows.map((r) => ({
+    chunkId: r.chunk_id,
+    documentId: r.document_id,
+    documentTitle: r.title,
+    category: r.category,
+    version: Number(r.version),
+    chunkIndex: Number(r.chunk_index),
+    pageNumber: r.page_number === null ? null : Number(r.page_number),
+    sectionTitle: r.section_title,
+    text: r.content_text,
+    similarity: Number(r.similarity),
+    keywordMatch: r.keyword_match === true,
+    score: Number(r.score),
+  }));
 }
 
 /** Postgres-backed knowledge store for user requests: withTenant (SET LOCAL ROLE app_api + context). */
@@ -232,23 +336,49 @@ function workerScope(tx: Executor, companyId: string): WorkerScope {
       return rows.length;
     },
 
-    async insertChunks(documentId, chunks) {
+    async insertChunks(documentId, chunks, model) {
       // Raw SQL: column-scoped INSERT grant (see insertDocument). Batches keep each statement well under
-      // Postgres' parameter limit.
-      for (let i = 0; i < chunks.length; i += 200) {
+      // Postgres' parameter limit and its size reasonable (each vector is ~1024 numbers of text).
+      for (let i = 0; i < chunks.length; i += 50) {
         const values = sql.join(
           chunks
-            .slice(i, i + 200)
+            .slice(i, i + 50)
             .map(
               (c) =>
-                sql`(${companyId}, ${documentId}, ${c.index}, ${c.text}, ${c.pageNumber}, ${c.sectionTitle}, ${c.tokenCount})`,
+                sql`(${companyId}, ${documentId}, ${c.index}, ${c.text}, ${c.pageNumber}, ${c.sectionTitle}, ${c.tokenCount}, ${toPgVector(c.embedding)}::extensions.vector, ${model})`,
             ),
           sql`, `,
         );
         await tx.execute(sql`insert into public.document_chunks
-          (company_id, document_id, chunk_index, content_text, page_number, section_title, token_count)
+          (company_id, document_id, chunk_index, content_text, page_number, section_title, token_count,
+           embedding, embedding_model)
           values ${values}`);
       }
+    },
+
+    async listChunksToEmbed(documentId, model) {
+      const rows = (await tx.execute(sql`select id, content_text from public.document_chunks
+        where company_id = ${companyId} and document_id = ${documentId}
+          and (embedding is null or embedding_model is distinct from ${model})
+        order by chunk_index`)) as unknown as { id: string; content_text: string }[];
+      return rows.map((r) => ({ id: r.id, text: r.content_text }));
+    },
+
+    async setChunkEmbeddings(documentId, items, model) {
+      let updated = 0;
+      for (let i = 0; i < items.length; i += 50) {
+        const values = sql.join(
+          items.slice(i, i + 50).map((it) => sql`(${it.id}::uuid, ${toPgVector(it.embedding)})`),
+          sql`, `,
+        );
+        const rows = (await tx.execute(sql`update public.document_chunks c
+          set embedding = v.e::extensions.vector, embedding_model = ${model}
+          from (values ${values}) as v(id, e)
+          where c.company_id = ${companyId} and c.document_id = ${documentId} and c.id = v.id
+          returning c.id`)) as unknown as { id: string }[];
+        updated += rows.length;
+      }
+      return updated;
     },
 
     async finishJob(jobId, workerId, outcome) {

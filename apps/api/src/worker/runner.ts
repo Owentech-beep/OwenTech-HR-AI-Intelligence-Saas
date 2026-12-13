@@ -8,17 +8,26 @@ import {
   type ProcessedDocument,
 } from "../knowledge/ingestion/extract";
 import type { DocumentStorage } from "../knowledge/storage";
-import { INGEST_JOB_TYPE, type ClaimedJob, type WorkerStore } from "../knowledge/types";
+import {
+  EMBED_JOB_TYPE,
+  INGEST_JOB_TYPE,
+  type ClaimedJob,
+  type EmbeddedChunk,
+  type WorkerStore,
+} from "../knowledge/types";
+import { EmbeddingError, type EmbeddingProvider } from "../ai/embeddings";
 import type { KnowledgeMimeType } from "@owentech/shared";
 
 /**
  * Background worker (ADR-007, Technical Spec §13). One job at a time per process:
  *   1. claim (lease + attempt counted) — app.claim_next_job(), the only cross-tenant step;
  *   2. mark the document `processing` (short transaction, the job's company context);
- *   3. download + validate + extract + chunk OUTSIDE any transaction, with a timeout;
+ *   3. download + validate + extract + chunk OUTSIDE any transaction, with a timeout, then embed every chunk
+ *      (M4; the embedding provider receives chunk text only);
  *   4. one transaction: re-check the document, supersede the previous active version (archive + delete its
- *      chunks), store the new chunks, mark `active`, finish the job — only if this worker still holds the
- *      lease, otherwise everything rolls back.
+ *      chunks), store the new chunks WITH their embeddings, mark `active`, finish the job — only if this
+ *      worker still holds the lease, otherwise everything rolls back.
+ * `document.embed` jobs (M4 backfill / model change) embed an active document's existing chunks in place.
  * Permanent problems fail the document with a fixed admin-readable reason; transient ones retry with backoff
  * (30 s, 2 min, 8 min…) until max_attempts, then the job is dead-lettered and the document failed.
  * Logs carry ids, codes and counts only — never document text, titles or file names.
@@ -34,6 +43,7 @@ export interface WorkerConfig {
 export interface WorkerDeps {
   store: WorkerStore;
   storage: DocumentStorage;
+  embedder: EmbeddingProvider;
   logger: Logger;
   config: WorkerConfig;
   workerId?: string;
@@ -42,7 +52,8 @@ export interface WorkerDeps {
   process?: (buf: Buffer, mime: KnowledgeMimeType, limits: IngestionLimits) => Promise<ProcessedDocument>;
 }
 
-export type JobOutcome = "activated" | "failed" | "retry_scheduled" | "dead" | "skipped" | "lease_lost";
+export type JobOutcome =
+  "activated" | "embedded" | "failed" | "retry_scheduled" | "dead" | "skipped" | "lease_lost";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -61,12 +72,19 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
+/** Embedding failures become ingestion failures: retried unless the provider says retrying can't help. */
+function asIngestionError(err: unknown): unknown {
+  if (err instanceof EmbeddingError) return new IngestionError("embedding_unavailable", !err.retryable);
+  if (err instanceof TimeoutError) return new IngestionError("embedding_unavailable", false);
+  return err;
+}
+
 export function defaultWorkerId(): string {
   return `${hostname().slice(0, 40)}-${process.pid}-${randomBytes(4).toString("hex")}`;
 }
 
 export function createWorker(deps: WorkerDeps) {
-  const { store, storage, logger, config } = deps;
+  const { store, storage, embedder, logger, config } = deps;
   const workerId = deps.workerId ?? defaultWorkerId();
   const now = deps.now ?? (() => new Date());
   const run = deps.process ?? processDocument;
@@ -127,6 +145,19 @@ export function createWorker(deps: WorkerDeps) {
     try {
       const buf = await storage.download(doc.storagePath, config.limits.maxBytes);
       const result = await withTimeout(run(buf, doc.mimeType, config.limits), config.ingestTimeoutMs);
+      const embedded = await withTimeout(
+        embedder.embedDocuments(result.chunks.map((c) => c.text)),
+        config.ingestTimeoutMs,
+      ).catch((err: unknown) => {
+        throw asIngestionError(err);
+      });
+      if (embedded.vectors.length !== result.chunks.length) {
+        throw new IngestionError("embedding_unavailable", true);
+      }
+      const chunks: EmbeddedChunk[] = result.chunks.map((c, i) => ({
+        ...c,
+        embedding: embedded.vectors[i]!,
+      }));
 
       return await store.asCompany<JobOutcome>(job.companyId, async (s) => {
         const current = await s.getDocument(documentId, { lock: true });
@@ -141,7 +172,7 @@ export function createWorker(deps: WorkerDeps) {
           await s.updateDocument(p.id, { status: "archived", archivedAt: now() });
         }
         await s.deleteChunks(current.id); // a retried job never duplicates chunks
-        await s.insertChunks(current.id, result.chunks);
+        await s.insertChunks(current.id, chunks, embedded.model);
         await s.updateDocument(current.id, {
           status: "active",
           sha256: result.sha256,
@@ -159,6 +190,8 @@ export function createWorker(deps: WorkerDeps) {
             chunkCount: result.chunks.length,
             pageCount: result.pageCount ?? 0,
             ...(previous[0] ? { supersededDocumentId: previous[0].id } : {}),
+            embeddingModel: embedded.model,
+            embeddingUsage: embedded.totalTokens,
           },
           requestId: job.correlationId,
         });
@@ -176,7 +209,15 @@ export function createWorker(deps: WorkerDeps) {
 
       const errorCode = ingestion?.code ?? "internal";
       if (!ingestion) logger.error({ jobId: job.id, err }, "ingestion job error");
-      if (job.attempts >= job.maxAttempts) return failDocument(job, documentId, "retries_exhausted", "dead");
+      if (ingestion?.code === "embedding_unavailable") {
+        logger.warn({ jobId: job.id, attempt: job.attempts }, "embedding provider unavailable");
+      }
+      if (job.attempts >= job.maxAttempts) {
+        // Say what actually kept failing when it was the embedding provider; otherwise the generic reason.
+        const final =
+          ingestion?.code === "embedding_unavailable" ? "embedding_unavailable" : "retries_exhausted";
+        return failDocument(job, documentId, final, "dead");
+      }
       return store.asCompany<JobOutcome>(job.companyId, async (s) => {
         const d = await s.getDocument(documentId, { lock: true });
         if (d?.status === "processing") await s.updateDocument(documentId, { status: "queued" });
@@ -189,11 +230,105 @@ export function createWorker(deps: WorkerDeps) {
     }
   }
 
+  /**
+   * Embeds an ACTIVE document's chunks that lack an embedding from the current model (M4 backfill). The
+   * document stays active throughout; if it is archived or replaced meanwhile, the job is cancelled.
+   * Failures retry with the job backoff and finally dead-letter the job without touching the document
+   * (its passages simply stay out of search until it is re-embedded or re-uploaded).
+   */
+  async function runEmbed(job: ClaimedJob): Promise<JobOutcome> {
+    const documentId = typeof job.payload.documentId === "string" ? job.payload.documentId : "";
+    const finishOnly = (status: "failed" | "dead" | "cancelled" | "succeeded", errorCode?: string) =>
+      store.asCompany(job.companyId, async (s) => {
+        if (!(await s.finishJob(job.id, workerId, { status, errorCode: errorCode ?? null }))) {
+          throw new LeaseLostError();
+        }
+      });
+    if (!UUID.test(documentId)) {
+      await finishOnly("failed", "invalid_payload");
+      return "failed";
+    }
+    if (job.exhausted) {
+      await finishOnly("dead", "retries_exhausted");
+      return "dead";
+    }
+
+    const pending = await store.asCompany(job.companyId, async (s) => {
+      const d = await s.getDocument(documentId);
+      if (!d || d.status !== "active") return null;
+      return s.listChunksToEmbed(documentId, embedder.model);
+    });
+    if (!pending) {
+      await finishOnly("cancelled");
+      return "skipped";
+    }
+
+    try {
+      const embedded = pending.length
+        ? await withTimeout(embedder.embedDocuments(pending.map((c) => c.text)), config.ingestTimeoutMs)
+        : { vectors: [], totalTokens: 0, model: embedder.model };
+      if (embedded.vectors.length !== pending.length) throw new EmbeddingError("bad_response", true);
+      return await store.asCompany<JobOutcome>(job.companyId, async (s) => {
+        const d = await s.getDocument(documentId, { lock: true });
+        if (!d || d.status !== "active") {
+          if (!(await s.finishJob(job.id, workerId, { status: "cancelled" }))) throw new LeaseLostError();
+          return "skipped";
+        }
+        const updated = await s.setChunkEmbeddings(
+          documentId,
+          pending.map((c, i) => ({ id: c.id, embedding: embedded.vectors[i]! })),
+          embedded.model,
+        );
+        if (!(await s.finishJob(job.id, workerId, { status: "succeeded" }))) throw new LeaseLostError();
+        await s.recordAudit({
+          action: "document.embedded",
+          targetType: "knowledge_document",
+          targetId: documentId,
+          metadata: {
+            version: d.version,
+            chunkCount: updated,
+            embeddingModel: embedded.model,
+            embeddingUsage: embedded.totalTokens,
+          },
+          requestId: job.correlationId,
+        });
+        return "embedded";
+      });
+    } catch (err) {
+      if (err instanceof LeaseLostError) throw err;
+      const retryable = !(err instanceof EmbeddingError) || err.retryable;
+      if (!(err instanceof EmbeddingError)) logger.error({ jobId: job.id, err }, "embed job error");
+      else logger.warn({ jobId: job.id, attempt: job.attempts, code: err.code }, "embedding failed");
+      if (!retryable || job.attempts >= job.maxAttempts) {
+        await finishOnly(retryable ? "dead" : "failed", "embedding_unavailable");
+        return retryable ? "dead" : "failed";
+      }
+      return store.asCompany<JobOutcome>(job.companyId, async (s) => {
+        const runAfter = new Date(now().getTime() + backoffMs(job.attempts));
+        if (
+          !(await s.finishJob(job.id, workerId, {
+            status: "queued",
+            runAfter,
+            errorCode: "embedding_unavailable",
+          }))
+        ) {
+          throw new LeaseLostError();
+        }
+        return "retry_scheduled";
+      });
+    }
+  }
+
   async function handle(job: ClaimedJob): Promise<JobOutcome> {
     const started = Date.now();
     let outcome: JobOutcome;
     try {
-      outcome = job.type === INGEST_JOB_TYPE ? await runIngest(job) : "skipped";
+      outcome =
+        job.type === INGEST_JOB_TYPE
+          ? await runIngest(job)
+          : job.type === EMBED_JOB_TYPE
+            ? await runEmbed(job)
+            : "skipped";
     } catch (err) {
       if (err instanceof LeaseLostError) {
         outcome = "lease_lost";
@@ -219,7 +354,7 @@ export function createWorker(deps: WorkerDeps) {
 
   /** Claims and runs at most one job. Returns null when the queue was empty. */
   async function tick(): Promise<JobOutcome | null> {
-    const job = await store.claimNextJob(workerId, [INGEST_JOB_TYPE], config.leaseSeconds);
+    const job = await store.claimNextJob(workerId, [INGEST_JOB_TYPE, EMBED_JOB_TYPE], config.leaseSeconds);
     if (!job) return null;
     return handle(job);
   }

@@ -6,12 +6,20 @@ import { createWorker } from "../../src/worker/runner";
 import type { WorkerStore } from "../../src/knowledge/types";
 import type { FakeDocumentStorage } from "./fake-knowledge";
 import { makePdf, policySentences } from "./document-fixtures";
+import { FakeEmbedder } from "./fake-embedder";
+import type { EmbeddingProvider } from "../../src/ai/embeddings";
 
 /** A worker over the given store with test-friendly settings. */
-export function testWorker(store: WorkerStore, storage: FakeDocumentStorage, workerId = "it-worker") {
+export function testWorker(
+  store: WorkerStore,
+  storage: FakeDocumentStorage,
+  workerId = "it-worker",
+  embedder: EmbeddingProvider = new FakeEmbedder(),
+) {
   return createWorker({
     store,
     storage,
+    embedder,
     logger: createLogger(process.env.TEST_LOG_LEVEL ?? "silent", "worker-test"),
     workerId,
     config: {

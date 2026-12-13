@@ -21,7 +21,8 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/db-migrate.mjs",
     "dev:bootstrap": "node --env-file-if-exists=.env scripts/dev-bootstrap.mjs",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "knowledge:spot-check": "npm run knowledge:spot-check -w @owentech/api"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

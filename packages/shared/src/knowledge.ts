@@ -162,3 +162,42 @@ export const documentUploadResponseSchema = z.object({
   upload: signedUploadSchema,
 });
 export type DocumentUploadResponse = z.infer<typeof documentUploadResponseSchema>;
+
+// ── Search (M4) ──────────────────────────────────────────────────────────────
+
+export const KNOWLEDGE_SEARCH_QUERY_MAX = 500;
+export const KNOWLEDGE_SEARCH_LIMIT_MAX = 10;
+
+/** Admin "Test search" (M4 plan §4). The query is never stored or logged. */
+export const knowledgeSearchRequestSchema = z
+  .object({
+    query: z.string().trim().min(2).max(KNOWLEDGE_SEARCH_QUERY_MAX),
+    category: documentCategorySchema.nullable().optional(),
+    limit: z.number().int().min(1).max(KNOWLEDGE_SEARCH_LIMIT_MAX).optional(),
+  })
+  .strict();
+export type KnowledgeSearchRequest = z.infer<typeof knowledgeSearchRequestSchema>;
+
+export const knowledgeSearchResultSchema = z.object({
+  chunkId: z.uuid(),
+  documentId: z.uuid(),
+  documentTitle: z.string(),
+  category: documentCategorySchema,
+  version: z.number().int().positive(),
+  pageNumber: z.number().int().positive().nullable(),
+  sectionTitle: z.string().nullable(),
+  /** The start of the matching passage (shortened for display). */
+  snippet: z.string(),
+  /** Cosine similarity to the question, 0–1 (rounded). */
+  similarity: z.number(),
+  /** The passage also contains words from the question. */
+  keywordMatch: z.boolean(),
+});
+export type KnowledgeSearchResult = z.infer<typeof knowledgeSearchResultSchema>;
+
+export const knowledgeSearchResponseSchema = z.object({
+  results: z.array(knowledgeSearchResultSchema),
+  /** Minimum similarity a passage needed. No results = nothing relevant enough (the assistant would abstain). */
+  threshold: z.number(),
+});
+export type KnowledgeSearchResponse = z.infer<typeof knowledgeSearchResponseSchema>;

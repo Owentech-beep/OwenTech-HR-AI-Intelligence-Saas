@@ -35,6 +35,18 @@ describe("DocumentsPage", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Loading documents…");
   });
 
+  it("offers the test search only once a document is in use", async () => {
+    stubFetch(list(doc({ title: "Code of conduct", status: "processing", chunkCount: 0 })));
+    const { unmount } = renderWithAuth(<DocumentsPage />);
+    expect(await screen.findByRole("listitem")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Test search" })).not.toBeInTheDocument();
+    unmount();
+
+    stubFetch(list(doc({ title: "Employee handbook", status: "active", chunkCount: 3 })));
+    renderWithAuth(<DocumentsPage />);
+    expect(await screen.findByRole("heading", { name: "Test search" })).toBeInTheDocument();
+  });
+
   it("shows the empty state with a way to upload", async () => {
     stubFetch(list());
     renderWithAuth(<DocumentsPage />);

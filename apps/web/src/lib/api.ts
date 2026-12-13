@@ -6,6 +6,7 @@ import {
   documentUploadResponseSchema,
   healthLiveSchema,
   knowledgeDocumentSchema,
+  knowledgeSearchResponseSchema,
   listDocumentsResponseSchema,
   invitationPreviewSchema,
   meResponseSchema,
@@ -17,6 +18,8 @@ import {
   type HealthLive,
   type InvitationPreview,
   type KnowledgeDocument,
+  type KnowledgeSearchRequest,
+  type KnowledgeSearchResponse,
   type ListDocumentsResponse,
   type MeResponse,
 } from "@owentech/shared";
@@ -181,4 +184,12 @@ export function requestIngest(documentId: string, options: ApiRequestOptions): P
 /** Archives every version of the document. Files stay in private storage. */
 export function archiveDocument(documentId: string, options: ApiRequestOptions): Promise<void> {
   return apiDelete(documentPath(documentId), options);
+}
+
+/** Admin "Test search" (M4): the passages of active documents that best match a question. */
+export function searchKnowledge(
+  body: KnowledgeSearchRequest,
+  options: ApiRequestOptions,
+): Promise<KnowledgeSearchResponse> {
+  return apiPost("/knowledge/search", body, knowledgeSearchResponseSchema, options);
 }

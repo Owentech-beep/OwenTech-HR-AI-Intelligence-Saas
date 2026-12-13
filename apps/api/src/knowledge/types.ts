@@ -7,6 +7,9 @@ import type { IngestionFailureCode } from "./ingestion/errors";
 export const INGEST_JOB_TYPE = "document.ingest";
 export const ingestJobKey = (documentId: string) => `${INGEST_JOB_TYPE}:${documentId}`;
 
+/** Job type that embeds an active document's chunks in place (M4 backfill, future re-embedding). */
+export const EMBED_JOB_TYPE = "document.embed";
+
 export interface DocumentRecord {
   id: string;
   groupId: string;
@@ -76,6 +79,42 @@ export interface KnowledgeScope {
   }): Promise<boolean>;
   cancelQueuedJobs(idempotencyKeys: string[]): Promise<number>;
   recordAudit(event: AuditEventInput): Promise<void>;
+  /**
+   * Hybrid search over this company's ACTIVE, currently effective documents (M4 plan §4). The company filter
+   * and status filter are in the SQL itself (plus RLS); results below `minSimilarity` are never returned.
+   */
+  searchChunks(search: ChunkSearch): Promise<ChunkHit[]>;
+}
+
+export interface ChunkSearch {
+  /** Query embedding (EMBEDDING_DIMENSION numbers). */
+  vector: number[];
+  /** Raw query text, for keyword matching only. */
+  text: string;
+  category: DocumentCategory | null;
+  limit: number;
+  minSimilarity: number;
+  /** Candidates taken from each ranking before fusion. */
+  candidates: number;
+  /** "Today" for effective-date filtering (YYYY-MM-DD). */
+  today: string;
+}
+
+export interface ChunkHit {
+  chunkId: string;
+  documentId: string;
+  documentTitle: string;
+  category: DocumentCategory;
+  version: number;
+  chunkIndex: number;
+  pageNumber: number | null;
+  sectionTitle: string | null;
+  text: string;
+  /** Cosine similarity to the query (1 = same direction). */
+  similarity: number;
+  keywordMatch: boolean;
+  /** Reciprocal-rank-fusion score used for ordering. */
+  score: number;
 }
 
 export interface KnowledgeStore {
@@ -104,6 +143,11 @@ export interface ChunkInput {
   sectionTitle: string | null;
 }
 
+/** A chunk ready to store: its text plus its embedding. */
+export interface EmbeddedChunk extends ChunkInput {
+  embedding: number[];
+}
+
 export interface WorkerDocumentPatch {
   status?: "processing" | "active" | "failed" | "queued" | "archived";
   sha256?: string;
@@ -121,7 +165,16 @@ export interface WorkerScope {
   lockActiveInGroup(groupId: string, exceptId: string): Promise<DocumentRecord[]>;
   updateDocument(id: string, patch: WorkerDocumentPatch): Promise<DocumentRecord | null>;
   deleteChunks(documentId: string): Promise<number>;
-  insertChunks(documentId: string, chunks: ChunkInput[]): Promise<void>;
+  /** Stores chunks WITH their embeddings (an active document never has chunks without vectors). */
+  insertChunks(documentId: string, chunks: EmbeddedChunk[], model: string): Promise<void>;
+  /** Chunks of a document without an embedding from `model` (backfill / model change), in index order. */
+  listChunksToEmbed(documentId: string, model: string): Promise<{ id: string; text: string }[]>;
+  /** Sets embeddings on existing chunks of this document. Returns the number of chunks updated. */
+  setChunkEmbeddings(
+    documentId: string,
+    items: { id: string; embedding: number[] }[],
+    model: string,
+  ): Promise<number>;
   /**
    * Finishes or reschedules the job, only if this worker still holds its lease. Returns false when the lease
    * was lost (another worker took the job over), in which case the caller must roll back.
