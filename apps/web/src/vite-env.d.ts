@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_API_URL?: string;
   readonly VITE_SUPABASE_URL?: string;
   readonly VITE_SUPABASE_ANON_KEY?: string;
+  /** Public sales enquiry link for the marketing pages (https:// or mailto:). Optional. */
+  readonly VITE_SALES_CONTACT_URL?: string;
 }
 
 interface ImportMeta {

@@ -10,6 +10,7 @@ import {
   listDocumentsResponseSchema,
   invitationPreviewSchema,
   meResponseSchema,
+  publicPlansResponseSchema,
   type AcceptInvitationResponse,
   type CreateDocumentRequest,
   type CreateDocumentVersionRequest,
@@ -22,6 +23,7 @@ import {
   type KnowledgeSearchResponse,
   type ListDocumentsResponse,
   type MeResponse,
+  type PublicPlansResponse,
 } from "@owentech/shared";
 import { getSelectedCompanyId } from "./companySelection";
 
@@ -32,6 +34,13 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthLive> {
   const res = await fetch(`${API_URL}${API_V1}/health/live`, { signal });
   if (!res.ok) throw new Error(`API responded with ${res.status}`);
   return healthLiveSchema.parse(await res.json());
+}
+
+/** Public price list (no sign-in needed). Prices are decimal strings in rand, exactly as stored. */
+export async function fetchPublicPlans(signal?: AbortSignal): Promise<PublicPlansResponse> {
+  const res = await fetch(`${API_URL}${API_V1}/plans`, { signal });
+  if (!res.ok) throw new Error(`API responded with ${res.status}`);
+  return publicPlansResponseSchema.parse(await res.json());
 }
 
 /** An API failure. `code` comes from the shared error envelope, or is null if the body wasn't one. */

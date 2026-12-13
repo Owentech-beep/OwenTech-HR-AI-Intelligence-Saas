@@ -11,7 +11,7 @@ import { Notice } from "./Notice";
 import { primaryButton } from "./buttons";
 
 const inputClass =
-  "block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none aria-invalid:border-red-400";
+  "block min-h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-foreground focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none aria-invalid:border-danger";
 
 type State =
   | { kind: "idle" }
@@ -85,15 +85,12 @@ export function KnowledgeSearchPanel() {
   const busy = state.kind === "searching";
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
-    >
+    <section aria-labelledby={headingId} className="rounded-[20px] bg-card p-4 shadow-card sm:p-6">
       <div className="space-y-1">
         <h2 id={headingId} className="text-lg font-semibold tracking-tight">
           Test search
         </h2>
-        <p id={hintId} className="max-w-2xl text-sm text-pretty text-slate-600">
+        <p id={hintId} className="max-w-2xl text-sm text-pretty text-muted-foreground">
           Ask a question the way an employee would. You’ll see the passages from your documents in use that
           the assistant would answer from. Questions aren’t saved.
         </p>
@@ -106,7 +103,7 @@ export function KnowledgeSearchPanel() {
         aria-busy={busy}
       >
         <div className="flex-1">
-          <label htmlFor={inputId} className="text-sm font-medium text-slate-900">
+          <label htmlFor={inputId} className="text-sm font-medium text-foreground">
             Question
           </label>
           <input
@@ -132,7 +129,7 @@ export function KnowledgeSearchPanel() {
 
       <div aria-live="polite" className="mt-4">
         {state.kind === "searching" ? (
-          <p role="status" className="text-sm text-slate-600">
+          <p role="status" className="text-sm text-muted-foreground">
             Searching your documents…
           </p>
         ) : null}
@@ -149,7 +146,7 @@ export function KnowledgeSearchPanel() {
         ) : null}
         {state.kind === "done" && state.data.results.length > 0 ? (
           <div className="space-y-3">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               {state.data.results.length === 1
                 ? "1 matching passage"
                 : `${state.data.results.length} matching passages`}
@@ -159,26 +156,26 @@ export function KnowledgeSearchPanel() {
               {state.data.results.map((r) => {
                 const where = whereLabel(r.pageNumber, r.sectionTitle);
                 return (
-                  <li key={r.chunkId} className="rounded-xl border border-slate-200 p-4">
+                  <li key={r.chunkId} className="rounded-xl border border-border p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-medium text-slate-900">
+                        <p className="font-medium text-foreground">
                           {r.documentTitle}
-                          <span className="font-normal text-slate-500"> · v{r.version}</span>
+                          <span className="font-normal text-muted-foreground"> · v{r.version}</span>
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-muted-foreground">
                           {DOCUMENT_CATEGORY_LABELS[r.category]}
                           {where ? ` · ${where}` : ""}
                         </p>
                       </div>
                       <span
-                        className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-900 tabular-nums"
+                        className="shrink-0 rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-text tabular-nums"
                         title={`Passages need at least ${state.data.threshold.toFixed(2)} to be used`}
                       >
                         Match {r.similarity.toFixed(2)}
                       </span>
                     </div>
-                    <blockquote className="mt-3 border-l-2 border-slate-200 pl-3 text-sm text-pretty whitespace-pre-line text-slate-700">
+                    <blockquote className="mt-3 border-l-2 border-border pl-3 text-sm text-pretty whitespace-pre-line text-foreground">
                       {r.snippet}
                     </blockquote>
                   </li>

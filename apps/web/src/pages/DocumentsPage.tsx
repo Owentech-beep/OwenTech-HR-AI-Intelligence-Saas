@@ -6,7 +6,8 @@ import { DocumentRow } from "../components/DocumentRow";
 import { DocumentUploadForm } from "../components/DocumentUploadForm";
 import { KnowledgeSearchPanel } from "../components/KnowledgeSearchPanel";
 import { Notice } from "../components/Notice";
-import { StatCard } from "../components/StatCard";
+import { PageHeader } from "../components/ui/PageHeader";
+import { StatCard } from "../components/ui/StatCard";
 import { primaryButton, secondaryButton } from "../components/buttons";
 import { ApiError, listDocuments } from "../lib/api";
 import { groupDocuments, isInProgress, summarise } from "../lib/knowledge";
@@ -139,33 +140,32 @@ export function DocumentsPage() {
   }
 
   const header = (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Knowledge base</h1>
-        <p className="max-w-xl text-sm text-pretty text-slate-600">
-          The HR policies your assistant answers from. Documents stay private to your company.
-        </p>
-      </div>
-      {state.kind === "ready" && !formOpen ? (
-        <button
-          type="button"
-          className={primaryButton}
-          onClick={() => {
-            setFlash(null);
-            setFormOpen(true);
-          }}
-        >
-          Upload document
-        </button>
-      ) : null}
-    </div>
+    <PageHeader
+      id="h-documents"
+      title="Knowledge base"
+      description="The HR policies your assistant answers from. Documents stay private to your company."
+      actions={
+        state.kind === "ready" && !formOpen ? (
+          <button
+            type="button"
+            className={primaryButton}
+            onClick={() => {
+              setFlash(null);
+              setFormOpen(true);
+            }}
+          >
+            Upload document
+          </button>
+        ) : null
+      }
+    />
   );
 
   if (state.kind === "loading") {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         {header}
-        <p role="status" className="py-12 text-center text-slate-600">
+        <p role="status" className="py-12 text-center text-muted-foreground">
           Loading documents…
         </p>
       </div>
@@ -213,7 +213,7 @@ export function DocumentsPage() {
   const noDocuments = groups.length === 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {header}
 
       {flash ? (
@@ -230,7 +230,7 @@ export function DocumentsPage() {
         </Notice>
       ) : null}
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard
           tone="dark"
           label="In use"
@@ -256,10 +256,7 @@ export function DocumentsPage() {
       </dl>
 
       {formOpen ? (
-        <section
-          aria-labelledby="upload-heading"
-          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
-        >
+        <section aria-labelledby="upload-heading" className="rounded-[20px] bg-card p-4 shadow-card sm:p-6">
           <h2 id="upload-heading" className="mb-4 text-lg font-semibold tracking-tight">
             Upload a document
           </h2>
@@ -273,8 +270,8 @@ export function DocumentsPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="documents-heading" className="rounded-2xl border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
+      <section aria-labelledby="documents-heading" className="rounded-2xl border border-border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
           <h2 id="documents-heading" className="font-semibold tracking-tight">
             Documents
           </h2>
@@ -287,9 +284,9 @@ export function DocumentsPage() {
                 setIncludeArchived(e.target.checked);
                 setState({ kind: "loading" });
               }}
-              className="size-4 rounded border-slate-300 text-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600"
+              className="size-4 rounded border-border text-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600"
             />
-            <label htmlFor={archivedId} className="text-sm text-slate-700">
+            <label htmlFor={archivedId} className="text-sm text-foreground">
               Show archived
             </label>
           </div>
@@ -297,10 +294,10 @@ export function DocumentsPage() {
 
         {noDocuments ? (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
-            <p className="font-medium text-slate-900">
+            <p className="font-medium text-foreground">
               {includeArchived ? "No documents yet" : "No documents in use yet"}
             </p>
-            <p className="max-w-md text-sm text-pretty text-slate-600">
+            <p className="max-w-md text-sm text-pretty text-muted-foreground">
               Upload your employee handbook, leave policy or other HR policies as PDF or Word files. Each one
               is checked and split into sections the HR assistant can cite.
             </p>
@@ -311,7 +308,7 @@ export function DocumentsPage() {
             ) : null}
           </div>
         ) : (
-          <ul className="divide-y divide-slate-200">
+          <ul className="divide-y divide-border">
             {groups.map((g) => (
               <DocumentRow key={g.groupId} group={g} onChanged={changed} />
             ))}
@@ -320,7 +317,7 @@ export function DocumentsPage() {
       </section>
 
       {polling ? (
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-center text-xs text-muted-foreground">
           Statuses update automatically while documents are processing.
         </p>
       ) : null}

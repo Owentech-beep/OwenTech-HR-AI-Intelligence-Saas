@@ -10,6 +10,7 @@ import { PgKnowledgeStore } from "./knowledge/pg-store";
 import { createSupabaseDocumentStorage } from "./knowledge/storage";
 import { createKnowledgeService } from "./knowledge/service";
 import { createVoyageEmbeddingProvider } from "./ai/voyage";
+import { PgPlansStore } from "./plans/plans";
 
 const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL);
@@ -66,6 +67,7 @@ const app = createApp({
     logger,
   },
   knowledge,
+  plans: new PgPlansStore(database),
 });
 
 // Security review M2: never serve staging/production traffic through a login role that bypasses RLS.

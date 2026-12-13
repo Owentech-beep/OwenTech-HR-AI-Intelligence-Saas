@@ -1,10 +1,243 @@
 @import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
 
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --color-brand-50: #eef6ff;
-  --color-brand-100: #d9eaff;
-  --color-brand-600: #1d5fd1;
-  --color-brand-700: #184ea9;
-  --color-brand-900: #102f63;
+/*
+ * Design tokens: the "Fernly" look (Code and Chill, via 21st), adapted for OwenTech HR Intelligence.
+ * One accent (--fy-a) is mixed into every brand shade. The `.dark` class on <html> (ThemeProvider) swaps the
+ * neutrals and the status colours. Components use the semantic names (bg-card, text-muted-foreground,
+ * border-border, bg-brand-700, text-danger, …), never raw hex values.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --fy-a: #1d7347;
+  --fy-950: color-mix(in srgb, var(--fy-a) 46%, #000);
+  --fy-800: color-mix(in srgb, var(--fy-a) 76%, #000);
+  --fy-700: var(--fy-a);
+  --fy-600: color-mix(in oklab, var(--fy-a) 86%, #fff);
+  --fy-400: color-mix(in oklab, var(--fy-a) 60%, #fff);
+  --fy-100: color-mix(in oklab, var(--fy-a) 13%, #fff);
+
+  --background: #e9ebe9;
+  --muted: #f5f6f5;
+  --card: #fdfdfc;
+  --foreground: #131a15;
+  --muted-foreground: #646d67;
+  --border: #e3e7e4;
+  --faint: #6c756f;
+  --hatch: #8d9a92;
+  --brand-text: var(--fy-800);
+  --brand-mark: var(--fy-700);
+  --brand-strong: var(--fy-950);
+  --brand-line: var(--fy-950);
+  --brand-soft: var(--fy-100);
+  --mark-bg: #cdeedb;
+  --warning: #b06d0a;
+  --warning-soft: #fdf3e2;
+  --danger: #c23b3b;
+  --danger-soft: #fdeceb;
+  --info: #2f55c9;
+  --info-soft: #e8eefd;
+  --shadow-card: 0 1px 2px rgb(19 26 21 / 0.04), 0 8px 24px -12px rgb(19 26 21 / 0.1);
+  --shadow-pop: 0 0 0 1px var(--border), 0 24px 60px -20px rgb(19 26 21 / 0.35);
+  --deep: color-mix(in srgb, var(--fy-950) 55%, #000);
+  /* Text and controls on the deep-green panels (fy-hero / fy-swirl): the same in light and dark themes. */
+  --on-deep: #eef6f1;
+  --on-deep-muted: #cfe6d8;
+  --on-deep-accent: #b9e6cb;
+  --on-deep-ink: #071a10;
+  --swirl: color-mix(in srgb, var(--fy-400) 22%, transparent);
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0a0e0b;
+  --muted: #111712;
+  --card: #172019;
+  --foreground: #e7eee9;
+  --muted-foreground: #9ba69f;
+  --border: #243029;
+  --faint: #8d9891;
+  --hatch: #5f6d65;
+  --brand-text: var(--fy-400);
+  --brand-mark: var(--fy-400);
+  --brand-strong: color-mix(in oklab, var(--fy-400) 38%, #eef4f0);
+  --brand-line: color-mix(in oklab, var(--fy-400) 60%, transparent);
+  --brand-soft: color-mix(in oklab, var(--fy-a) 24%, #172019);
+  --mark-bg: color-mix(in oklab, var(--fy-a) 45%, transparent);
+  --warning: #f0b45a;
+  --warning-soft: rgb(240 180 90 / 0.12);
+  --danger: #f39191;
+  --danger-soft: rgb(243 145 145 / 0.12);
+  --info: #9db3ff;
+  --info-soft: rgb(157 179 255 / 0.13);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 30px -16px rgb(0 0 0 / 0.7);
+  --shadow-pop: 0 0 0 1px var(--border), 0 24px 60px -20px rgb(0 0 0 / 0.8);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-background: var(--background);
+  --color-muted: var(--muted);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-faint: var(--faint);
+  --color-hatch: var(--hatch);
+
+  --color-brand-50: var(--brand-soft);
+  --color-brand-100: var(--fy-100);
+  --color-brand-400: var(--fy-400);
+  --color-brand-600: var(--fy-600);
+  --color-brand-700: var(--fy-700);
+  --color-brand-800: var(--fy-800);
+  --color-brand-900: var(--fy-950);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-text: var(--brand-text);
+  --color-brand-mark: var(--brand-mark);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-line: var(--brand-line);
+
+  --color-on-deep: var(--on-deep);
+  --color-on-deep-muted: var(--on-deep-muted);
+  --color-on-deep-accent: var(--on-deep-accent);
+  --color-on-deep-ink: var(--on-deep-ink);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+}
+
+@layer base {
+  html {
+    background: var(--background);
+  }
+  body {
+    min-height: 100dvh;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  mark {
+    background: var(--mark-bg);
+    color: inherit;
+    border-radius: 3px;
+  }
+}
+
+@layer components {
+  /* Focus ring that sits outside the element (cards, pills) and one that sits inside (nav rows). */
+  .fy-focus:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 3px var(--card),
+      0 0 0 5px var(--fy-600);
+  }
+  .fy-focus-in:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--fy-600);
+  }
+  .fy-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--hatch) 55%, transparent) transparent;
+  }
+  .fy-primary {
+    color: #f2f8f4;
+    background: linear-gradient(180deg, var(--fy-700), var(--fy-950));
+  }
+  .fy-primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, var(--fy-600), var(--fy-800));
+  }
+  .fy-ghost {
+    color: var(--foreground);
+    background: var(--card);
+    box-shadow: inset 0 0 0 1.5px var(--brand-line);
+  }
+  .fy-ghost:hover:not(:disabled) {
+    background: var(--brand-soft);
+  }
+  .fy-hero {
+    position: relative;
+    color: #f1f8f3;
+    background: linear-gradient(135deg, var(--fy-800) 0%, var(--fy-950) 100%);
+    box-shadow: 0 14px 30px -16px color-mix(in srgb, var(--fy-950) 70%, transparent);
+  }
+  .fy-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      90% 80% at 100% 100%,
+      color-mix(in srgb, var(--fy-400) 28%, transparent),
+      transparent 60%
+    );
+  }
+  .fy-swirl {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: #eef6f1;
+    background: var(--deep);
+  }
+  .fy-swirl::before {
+    content: "";
+    position: absolute;
+    inset: -40%;
+    z-index: -1;
+    background:
+      repeating-radial-gradient(circle at 78% 70%, transparent 0 14px, var(--swirl) 15px 16px),
+      radial-gradient(70% 60% at 85% 85%, var(--fy-700), transparent 70%),
+      radial-gradient(60% 50% at 10% 0%, var(--fy-950), transparent 70%);
+  }
+  .fy-hatch {
+    background: repeating-linear-gradient(-45deg, var(--hatch) 0 2.4px, transparent 2.4px 8px);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hatch) 35%, transparent);
+  }
+  .fy-input {
+    min-height: 3rem;
+    width: 100%;
+    border-radius: 0.75rem;
+    border: 1.5px solid var(--border);
+    background: var(--muted);
+    padding: 0.625rem 0.875rem;
+    font-size: 15px;
+    color: var(--foreground);
+    outline: none;
+    transition:
+      border-color 0.2s,
+      box-shadow 0.2s;
+  }
+  .fy-input::placeholder {
+    color: var(--faint);
+  }
+  .fy-input:focus-visible {
+    border-color: var(--fy-600);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--fy-600) 20%, transparent);
+  }
+  .fy-input[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation: none !important;
+  }
 }

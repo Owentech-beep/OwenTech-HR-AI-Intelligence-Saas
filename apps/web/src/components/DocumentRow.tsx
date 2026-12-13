@@ -106,42 +106,42 @@ export function DocumentRow({ group, onChanged }: DocumentRowProps) {
 
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 id={titleId} className="font-medium break-words text-slate-900">
+          <h3 id={titleId} className="font-medium break-words text-foreground">
             {latest.title}
           </h3>
           <DocumentStatusBadge status={latest.status} />
         </div>
-        <p className="truncate text-sm text-slate-600" title={latest.originalFileName}>
+        <p className="truncate text-sm text-muted-foreground" title={latest.originalFileName}>
           {latest.originalFileName}
         </p>
-        <p className="text-xs text-slate-500">{meta.join(" · ")}</p>
+        <p className="text-xs text-muted-foreground">{meta.join(" · ")}</p>
 
         {latest.status === "failed" && latest.failureReason ? (
-          <p className="text-sm text-pretty text-red-700">{latest.failureReason}</p>
+          <p className="text-sm text-pretty text-danger">{latest.failureReason}</p>
         ) : null}
         {latest.status === "uploading" ? (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             The file never finished uploading. Use “Replace file” to try again.
           </p>
         ) : null}
         {showsOlderLive ? (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Version {live.version} is still in use until a newer one is ready.
           </p>
         ) : null}
         {latest.status === "active" ? (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             {latest.chunkCount.toLocaleString("en-ZA")} sections ready for the HR assistant.
           </p>
         ) : null}
 
         {step ? (
-          <p role="status" className="text-sm text-brand-700">
+          <p role="status" className="text-sm text-brand-text">
             {UPLOAD_STEP_LABEL[step]}
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : null}
@@ -149,9 +149,9 @@ export function DocumentRow({ group, onChanged }: DocumentRowProps) {
           <div
             role="group"
             aria-label={`Confirm archiving ${latest.title}`}
-            className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3"
+            className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3"
           >
-            <p className="w-full text-sm text-red-900 sm:w-auto sm:flex-1">
+            <p className="w-full text-sm text-danger sm:w-auto sm:flex-1">
               Archive every version? It stops being used for answers. The file is kept in private storage.
             </p>
             <button type="button" className={dangerButton} onClick={() => void archive()}>

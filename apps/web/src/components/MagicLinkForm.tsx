@@ -45,8 +45,8 @@ export function MagicLinkForm({ title, description, nextPath }: MagicLinkFormPro
         >
           Check your email
         </h1>
-        <p className="text-pretty text-slate-600">
-          If <span className="font-medium break-all text-slate-900">{email.trim()}</span> belongs to an
+        <p className="text-pretty text-muted-foreground">
+          If <span className="font-medium break-all text-foreground">{email.trim()}</span> belongs to an
           OwenTech HR Intelligence account, we’ve sent a sign-in link to it. Open the link to continue.
         </p>
         <button
@@ -67,7 +67,7 @@ export function MagicLinkForm({ title, description, nextPath }: MagicLinkFormPro
     <div className="space-y-5">
       <div className="space-y-1.5">
         <h1 className="text-xl font-semibold text-balance">{title}</h1>
-        <p className="text-pretty text-slate-600">{description}</p>
+        <p className="text-pretty text-muted-foreground">{description}</p>
       </div>
 
       {status === "unconfigured" ? (
@@ -77,7 +77,7 @@ export function MagicLinkForm({ title, description, nextPath }: MagicLinkFormPro
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={emailId} className="block text-sm font-medium text-slate-900">
+            <label htmlFor={emailId} className="block text-sm font-medium text-foreground">
               Work email
             </label>
             <input
@@ -93,11 +93,11 @@ export function MagicLinkForm({ title, description, nextPath }: MagicLinkFormPro
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={form === "error" || undefined}
               aria-describedby={form === "error" ? errorId : undefined}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600/30 focus-visible:outline-none sm:text-sm"
+              className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-base text-foreground placeholder:text-faint focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600/30 focus-visible:outline-none sm:text-sm"
               placeholder="name@company.co.za"
             />
             {form === "error" ? (
-              <p id={errorId} role="alert" className="text-sm text-red-700">
+              <p id={errorId} role="alert" className="text-sm text-danger">
                 We couldn’t send a sign-in link right now. Check your connection and try again in a minute.
               </p>
             ) : null}
@@ -105,7 +105,7 @@ export function MagicLinkForm({ title, description, nextPath }: MagicLinkFormPro
           <button
             type="submit"
             disabled={form === "sending"}
-            className="min-h-11 w-full rounded-lg bg-brand-600 px-4 py-2.5 font-medium text-white transition-colors hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
+            className="fy-primary fy-focus inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 text-[15px] font-medium disabled:cursor-not-allowed disabled:opacity-60"
           >
             {form === "sending" ? "Sending link…" : "Email me a sign-in link"}
           </button>

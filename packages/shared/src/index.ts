@@ -3,3 +3,4 @@ export * from "./health";
 export * from "./roles";
 export * from "./tenancy";
 export * from "./knowledge";
+export * from "./plans";

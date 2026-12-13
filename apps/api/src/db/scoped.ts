@@ -50,3 +50,15 @@ export function withWorker<T>(
     return fn(tx);
   });
 }
+
+/**
+ * Anonymous transaction for public, non-tenant data (the price list): `app_api` with no company and no user,
+ * so every tenant-table policy matches nothing and only tables with an explicit public policy are readable.
+ */
+export function withPublic<T>(database: Database, fn: (tx: Executor) => Promise<T>) {
+  return database.transaction(async (tx) => {
+    await tx.execute(sql`set local role app_api`);
+    await tx.execute(sql`select set_config('app.company_id', '', true), set_config('app.user_id', '', true)`);
+    return fn(tx);
+  });
+}

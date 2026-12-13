@@ -23,7 +23,7 @@ interface DocumentUploadFormProps {
 type FieldErrors = Partial<Record<"file" | "title" | "effectiveTo", string>>;
 
 const inputClass =
-  "mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none aria-invalid:border-red-400";
+  "mt-1 block min-h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-foreground focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none aria-invalid:border-danger";
 
 /** Upload a new policy document: file, title, category and optional effective dates. */
 export function DocumentUploadForm({ onUploaded, onCancel }: DocumentUploadFormProps) {
@@ -104,7 +104,7 @@ export function DocumentUploadForm({ onUploaded, onCancel }: DocumentUploadFormP
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label htmlFor={titleId} className="text-sm font-medium text-slate-900">
+          <label htmlFor={titleId} className="text-sm font-medium text-foreground">
             Title
           </label>
           <input
@@ -121,14 +121,14 @@ export function DocumentUploadForm({ onUploaded, onCancel }: DocumentUploadFormP
             className={inputClass}
           />
           {errors.title ? (
-            <p id={`${titleId}-error`} className="mt-1 text-sm text-red-700">
+            <p id={`${titleId}-error`} className="mt-1 text-sm text-danger">
               {errors.title}
             </p>
           ) : null}
         </div>
 
         <div className="sm:col-span-2">
-          <label htmlFor={categoryId} className="text-sm font-medium text-slate-900">
+          <label htmlFor={categoryId} className="text-sm font-medium text-foreground">
             Category
           </label>
           <select
@@ -147,8 +147,8 @@ export function DocumentUploadForm({ onUploaded, onCancel }: DocumentUploadFormP
         </div>
 
         <div>
-          <label htmlFor={fromId} className="text-sm font-medium text-slate-900">
-            Effective from <span className="font-normal text-slate-500">(optional)</span>
+          <label htmlFor={fromId} className="text-sm font-medium text-foreground">
+            Effective from <span className="font-normal text-muted-foreground">(optional)</span>
           </label>
           <input
             id={fromId}
@@ -160,8 +160,8 @@ export function DocumentUploadForm({ onUploaded, onCancel }: DocumentUploadFormP
           />
         </div>
         <div>
-          <label htmlFor={toId} className="text-sm font-medium text-slate-900">
-            Effective until <span className="font-normal text-slate-500">(optional)</span>
+          <label htmlFor={toId} className="text-sm font-medium text-foreground">
+            Effective until <span className="font-normal text-muted-foreground">(optional)</span>
           </label>
           <input
             id={toId}
@@ -175,14 +175,14 @@ export function DocumentUploadForm({ onUploaded, onCancel }: DocumentUploadFormP
             className={inputClass}
           />
           {errors.effectiveTo ? (
-            <p id={`${toId}-error`} className="mt-1 text-sm text-red-700">
+            <p id={`${toId}-error`} className="mt-1 text-sm text-danger">
               {errors.effectiveTo}
             </p>
           ) : null}
         </div>
       </div>
 
-      <p className="text-xs text-pretty text-slate-500">
+      <p className="text-xs text-pretty text-muted-foreground">
         Don’t upload documents with personal information such as ID numbers, bank details or medical records.
         Files containing South African ID numbers are rejected.
       </p>
@@ -202,7 +202,7 @@ export function DocumentUploadForm({ onUploaded, onCancel }: DocumentUploadFormP
             Cancel
           </button>
         ) : null}
-        <p role="status" className="text-sm text-slate-600">
+        <p role="status" className="text-sm text-muted-foreground">
           {step ? UPLOAD_STEP_LABEL[step] : ""}
         </p>
       </div>
