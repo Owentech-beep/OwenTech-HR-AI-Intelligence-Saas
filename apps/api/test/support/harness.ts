@@ -10,6 +10,20 @@ import { createKnowledgeService } from "../../src/knowledge/service";
 import type { KnowledgeStore } from "../../src/knowledge/types";
 import type { DocumentStorage } from "../../src/knowledge/storage";
 import type { EmbeddingProvider } from "../../src/ai/embeddings";
+import { createAssistantService, type AssistantConfig } from "../../src/assistant/service";
+import type { AssistantStore } from "../../src/assistant/types";
+import type { ChatModelProvider } from "../../src/ai/chat-provider";
+
+export const TEST_ASSISTANT_CONFIG: AssistantConfig = {
+  fastModel: "claude-haiku-5-5",
+  qualityModel: "claude-sonnet-5-5",
+  effortFast: "low",
+  effortQuality: "medium",
+  maxTokensFast: 2000,
+  maxTokensQuality: 4000,
+  routing: { weakSimilarity: 0.45, longQuestionChars: 400 },
+  maxPassages: 6,
+};
 
 export const TEST_SUPABASE_URL = "https://test-project.supabase.example";
 export const TEST_ISSUER = `${TEST_SUPABASE_URL}/auth/v1`;
@@ -60,6 +74,13 @@ export async function buildTestApp(
       embedder?: EmbeddingProvider;
       minSimilarity?: number;
     };
+    /** M5: mount the assistant routes (needs `knowledge` for retrieval). */
+    assistant?: {
+      store: AssistantStore;
+      /** Omitted = no ANTHROPIC_API_KEY (the assistant reports itself unavailable). */
+      provider?: ChatModelProvider;
+      config?: Partial<AssistantConfig>;
+    };
   } = {},
 ) {
   const keys = await createTestKeys();
@@ -85,6 +106,17 @@ export async function buildTestApp(
         now: opts.now,
       })
     : undefined;
+  const assistant =
+    opts.assistant && knowledge
+      ? createAssistantService({
+          store: opts.assistant.store,
+          knowledge,
+          logger,
+          config: { ...TEST_ASSISTANT_CONFIG, ...opts.assistant.config },
+          ...(opts.assistant.provider ? { provider: opts.assistant.provider } : {}),
+          now: opts.now,
+        })
+      : undefined;
   const app = createApp({
     env: { APP_URL: "http://localhost:5173", NODE_ENV: "test" },
     logger,
@@ -97,6 +129,7 @@ export async function buildTestApp(
       logger,
     },
     knowledge,
+    assistant,
   });
   const tokenFor = (user: { id: string; email: string }) => keys.sign({ sub: user.id, email: user.email });
   return { app, mailer, keys, tokenFor };

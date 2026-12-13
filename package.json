@@ -22,7 +22,8 @@
     "dev:bootstrap": "node --env-file-if-exists=.env scripts/dev-bootstrap.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "knowledge:spot-check": "npm run knowledge:spot-check -w @owentech/api"
+    "knowledge:spot-check": "npm run knowledge:spot-check -w @owentech/api",
+    "ai:eval": "npm run ai:eval -w @owentech/api --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

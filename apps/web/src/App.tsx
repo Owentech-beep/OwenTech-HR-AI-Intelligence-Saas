@@ -15,6 +15,7 @@ import { SignInPage } from "./pages/SignInPage";
 const ComingSoonPage = lazy(() =>
   import("./pages/ComingSoonPage").then((m) => ({ default: m.ComingSoonPage })),
 );
+const AssistantPage = lazy(() => import("./pages/AssistantPage").then((m) => ({ default: m.AssistantPage })));
 const DocumentsPage = lazy(() => import("./pages/DocumentsPage").then((m) => ({ default: m.DocumentsPage })));
 const HelpPage = lazy(() => import("./pages/HelpPage").then((m) => ({ default: m.HelpPage })));
 const LandingPage = lazy(() => import("./pages/LandingPage").then((m) => ({ default: m.LandingPage })));
@@ -102,11 +103,12 @@ export function App() {
               </Page>
             }
           />
+          {/* One route (optional id) so the page stays mounted when a new conversation gets its URL. */}
           <Route
-            path="assistant"
+            path="assistant/:conversationId?"
             element={
               <Page>
-                <ComingSoonPage area="assistant" />
+                <AssistantPage />
               </Page>
             }
           />

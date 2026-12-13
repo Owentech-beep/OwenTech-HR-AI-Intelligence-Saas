@@ -10,6 +10,7 @@ export default defineConfig({
       "apps/api/src/**/*.test.ts",
       "apps/api/test/**/*.test.ts",
       "tests/tenant-isolation/**/*.test.ts",
+      "tests/ai-evals/**/*.test.ts",
     ],
     exclude: ["**/node_modules/**", "**/*.int.test.ts"],
   },

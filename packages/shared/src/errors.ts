@@ -17,6 +17,8 @@ export const ErrorCode = {
   TENANT_MISMATCH: "TENANT_MISMATCH",
   ALREADY_MEMBER: "ALREADY_MEMBER",
   LAST_ADMIN: "LAST_ADMIN",
+  /** M5: an answer is already being prepared in this conversation. */
+  CONVERSATION_BUSY: "CONVERSATION_BUSY",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
   INTERNAL_ERROR: "INTERNAL_ERROR",
 } as const;

@@ -44,3 +44,8 @@ class VisibleIntersectionObserver implements IntersectionObserver {
 if (!("IntersectionObserver" in globalThis)) {
   globalThis.IntersectionObserver = VisibleIntersectionObserver;
 }
+
+// jsdom doesn't implement scrolling; the assistant thread scrolls to its newest message.
+if (typeof Element.prototype.scrollIntoView !== "function") {
+  Element.prototype.scrollIntoView = function scrollIntoView() {};
+}

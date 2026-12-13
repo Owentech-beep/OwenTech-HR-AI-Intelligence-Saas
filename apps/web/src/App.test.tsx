@@ -46,6 +46,9 @@ function stubApi(routes: { health?: () => Promise<Response>; me?: () => Promise<
       );
     }
     if (url.includes("/knowledge/documents")) return Promise.resolve(jsonResponse({ documents: [] }));
+    if (url.endsWith("/assistant/status")) return Promise.resolve(jsonResponse({ available: true }));
+    if (url.includes("/conversations"))
+      return Promise.resolve(jsonResponse({ conversations: [], nextCursor: null }));
     return Promise.resolve(jsonResponse({}, 404));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -175,10 +178,18 @@ describe("App", () => {
       expect(auth.signOut).toHaveBeenCalled();
     });
 
-    it("shows a coming-soon page for areas built in later milestones", async () => {
+    it("opens the HR assistant chat at /assistant", async () => {
       stubApi();
       renderWithAuth(<App />, { path: "/assistant" });
       expect(await screen.findByRole("heading", { level: 1, name: "HR assistant" })).toBeInTheDocument();
+      expect(await screen.findByRole("textbox", { name: "Your question" })).toBeInTheDocument();
+      expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
+    });
+
+    it("shows a coming-soon page for areas built in later milestones", async () => {
+      stubApi();
+      renderWithAuth(<App />, { path: "/requests" });
+      expect(await screen.findByRole("heading", { level: 1, name: "HR requests" })).toBeInTheDocument();
       expect(screen.getByText("Coming soon")).toBeInTheDocument();
     });
   });

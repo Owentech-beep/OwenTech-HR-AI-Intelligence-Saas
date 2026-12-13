@@ -6,6 +6,11 @@ Status: **approved by Owen (2026-12-13), all six recommendations accepted.** UI 
 whole project. Until then M5 is built and tested against a fake model provider: the API starts without the key
 and the assistant shows a clear "not available yet" state. The live eval (`npm run ai:eval`) and its exit gate
 run once the key is added. That is a launch check, not a blocker for merging M5.
+**Implementation status (2026-12-13):** built and tested with a fake model provider. The eval set has 18 cases
+(not 16): extra answerable cases for sick leave, overtime and a follow-up, plus an expired-policy case and a
+second tenant's own answer. `npm run ai:eval -- --dry-run` checks the harness for free. The live run waits for
+the Anthropic key.
+
 Source: `docs/implementation-roadmap.md` M5, Technical Spec §5 (conversations, messages, message_citations,
 usage_events), §6 (role table), §7 (conversations API), §8.2–8.5, §9; PRD §5.3, §8; threat model T4–T7, T13, T17,
 T19; skills `ai-rag-engineering`, `hr-ai-safety-popia`, `cost-and-usage-control`.

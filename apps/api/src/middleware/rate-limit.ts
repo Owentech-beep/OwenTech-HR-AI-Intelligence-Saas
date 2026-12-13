@@ -26,6 +26,10 @@ export interface RateLimitSettings {
   uploadsPerCompany: RateRule;
   /** POST /knowledge/search, per company (each one calls the embedding provider). */
   searchesPerCompany: RateRule;
+  /** POST /conversations/:id/messages, per user (each one can call the embedding and chat models). */
+  assistantMessagesPerUser: RateRule;
+  /** POST /conversations/:id/messages, per company (bounds AI spend until the M7 quotas). */
+  assistantMessagesPerCompany: RateRule;
   /** Tenant-mismatch audit rows per user; further mismatches are still rejected, just not audited again. */
   mismatchAuditsPerUser: RateRule;
 }
@@ -39,6 +43,8 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   invitationActionsPerUser: { limit: 30, windowMs: 10 * MINUTE },
   uploadsPerCompany: { limit: 60, windowMs: 60 * MINUTE },
   searchesPerCompany: { limit: 120, windowMs: 60 * MINUTE },
+  assistantMessagesPerUser: { limit: 20, windowMs: 10 * MINUTE },
+  assistantMessagesPerCompany: { limit: 300, windowMs: 60 * MINUTE },
   mismatchAuditsPerUser: { limit: 20, windowMs: 10 * MINUTE },
 };
 
@@ -111,6 +117,8 @@ export interface RateLimiters {
   invitationActions: RequestHandler;
   uploads: RequestHandler;
   searches: RequestHandler;
+  assistantUser: RequestHandler;
+  assistantCompany: RequestHandler;
   mismatchAudits: WindowCounter;
 }
 
@@ -136,6 +144,14 @@ export function createRateLimiters(
     ),
     searches: rateLimit(
       new WindowCounter(s.searchesPerCompany, now),
+      (req) => req.tenant && `company:${req.tenant.companyId}`,
+    ),
+    assistantUser: rateLimit(
+      new WindowCounter(s.assistantMessagesPerUser, now),
+      (req) => req.tenant && `user:${req.tenant.companyId}:${req.tenant.userId}`,
+    ),
+    assistantCompany: rateLimit(
+      new WindowCounter(s.assistantMessagesPerCompany, now),
       (req) => req.tenant && `company:${req.tenant.companyId}`,
     ),
     mismatchAudits: new WindowCounter(s.mismatchAuditsPerUser, now),

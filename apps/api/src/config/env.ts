@@ -8,6 +8,9 @@ import { z } from "zod";
 /** Treat an empty placeholder (e.g. `SUPABASE_URL=`) as unset. */
 const blankAsUnset = (v: unknown) => (v === "" ? undefined : v);
 
+const modelId = z.string().regex(/^[a-z0-9][a-z0-9.-]{1,63}$/);
+const effort = z.enum(["low", "medium", "high"]);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "staging", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -54,6 +57,21 @@ const envSchema = z.object({
   VOYAGE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
   /** Cosine similarity a passage needs to count as relevant (calibrated with `npm run knowledge:spot-check`). */
   KNOWLEDGE_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.35),
+  // M5 — HR assistant (ADR-005, M5 plan §5). Server-only key, added by Owen near launch: without it the API
+  // runs and the assistant reports itself unavailable (503). Model ids need an active ai_model_prices row.
+  ANTHROPIC_API_KEY: z.preprocess(blankAsUnset, z.string().min(10).optional()),
+  ANTHROPIC_MODEL_FAST: z.preprocess(blankAsUnset, modelId.default("claude-haiku-5-5")),
+  ANTHROPIC_MODEL_QUALITY: z.preprocess(blankAsUnset, modelId.default("claude-sonnet-5-5")),
+  AI_EFFORT_FAST: z.preprocess(blankAsUnset, effort.default("low")),
+  AI_EFFORT_QUALITY: z.preprocess(blankAsUnset, effort.default("medium")),
+  AI_MAX_TOKENS_FAST: z.coerce.number().int().min(500).max(16_000).default(2000),
+  AI_MAX_TOKENS_QUALITY: z.coerce.number().int().min(500).max(16_000).default(4000),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(5000).max(120_000).default(30_000),
+  AI_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
+  AI_ROUTE_WEAK_SIMILARITY: z.coerce.number().min(0).max(1).default(0.45),
+  AI_ROUTE_LONG_QUESTION_CHARS: z.coerce.number().int().min(50).max(2000).default(400),
+  /** `default`: Anthropic reruns a safety-declined request on its default fallback model (Owen, plan Q2). */
+  AI_REFUSAL_FALLBACK: z.preprocess(blankAsUnset, z.enum(["default", "off"]).default("default")),
 });
 
 export type Env = z.infer<typeof envSchema>;
