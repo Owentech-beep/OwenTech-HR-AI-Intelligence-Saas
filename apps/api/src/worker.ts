@@ -4,6 +4,7 @@ import { createDatabase, loginRoleVerdict } from "./db/client";
 import { PgWorkerStore } from "./knowledge/pg-store";
 import { createSupabaseDocumentStorage } from "./knowledge/storage";
 import { createWorker } from "./worker/runner";
+import { createVoyageEmbeddingProvider } from "./ai/voyage";
 
 /**
  * Worker process entry point (ADR-007): `npm run dev:worker` / `npm run start:worker`.
@@ -11,6 +12,13 @@ import { createWorker } from "./worker/runner";
  */
 const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL, "worker");
+
+// M4 (Owen, 2026-12-13): documents only become active WITH embeddings, so without a key the worker would just
+// fail every document. Refuse to start instead, with the variable's name (never its value).
+if (!env.VOYAGE_API_KEY) {
+  logger.fatal("refusing to start: VOYAGE_API_KEY is not set (add it to your .env; see .env.example)");
+  process.exit(1);
+}
 const database = createDatabase(env.DATABASE_URL);
 
 const strictEnv = env.NODE_ENV === "production" || env.NODE_ENV === "staging";
@@ -33,6 +41,11 @@ const worker = createWorker({
     supabaseUrl: env.SUPABASE_URL,
     serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
     bucket: env.SUPABASE_STORAGE_BUCKET,
+  }),
+  embedder: createVoyageEmbeddingProvider({
+    apiKey: env.VOYAGE_API_KEY,
+    model: env.VOYAGE_EMBEDDING_MODEL,
+    timeoutMs: env.VOYAGE_TIMEOUT_MS,
   }),
   logger,
   config: {

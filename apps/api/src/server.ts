@@ -9,6 +9,7 @@ import { createTenancyService } from "./tenancy/service";
 import { PgKnowledgeStore } from "./knowledge/pg-store";
 import { createSupabaseDocumentStorage } from "./knowledge/storage";
 import { createKnowledgeService } from "./knowledge/service";
+import { createVoyageEmbeddingProvider } from "./ai/voyage";
 
 const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL);
@@ -37,8 +38,22 @@ const knowledge = createKnowledgeService({
     bucket: env.SUPABASE_STORAGE_BUCKET,
   }),
   logger,
-  config: { maxUploadBytes: env.KNOWLEDGE_MAX_UPLOAD_MB * 1024 * 1024 },
+  config: {
+    maxUploadBytes: env.KNOWLEDGE_MAX_UPLOAD_MB * 1024 * 1024,
+    minSimilarity: env.KNOWLEDGE_MIN_SIMILARITY,
+  },
+  // Without a key the API still runs (sign-in, uploads…); only search answers 503.
+  ...(env.VOYAGE_API_KEY
+    ? {
+        embedder: createVoyageEmbeddingProvider({
+          apiKey: env.VOYAGE_API_KEY,
+          model: env.VOYAGE_EMBEDDING_MODEL,
+          timeoutMs: env.VOYAGE_TIMEOUT_MS,
+        }),
+      }
+    : {}),
 });
+if (!env.VOYAGE_API_KEY) logger.warn("VOYAGE_API_KEY is not set: knowledge search is unavailable");
 
 const app = createApp({
   env,

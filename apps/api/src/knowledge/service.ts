@@ -3,20 +3,32 @@ import {
   KNOWLEDGE_FILE_TYPES,
   type CreateDocumentRequest,
   type CreateDocumentVersionRequest,
+  type DocumentCategory,
   type DocumentUploadResponse,
   type KnowledgeDocument,
   type KnowledgeMimeType,
+  type KnowledgeSearchRequest,
+  type KnowledgeSearchResponse,
   type UpdateDocumentRequest,
 } from "@owentech/shared";
+import { EmbeddingError, unconfiguredEmbeddingProvider, type EmbeddingProvider } from "../ai/embeddings";
 import { AppError } from "../lib/app-error";
 import type { Logger } from "../lib/logger";
 import type { TenantContext } from "../tenancy/types";
 import { failureMessage } from "./ingestion/errors";
 import { StorageUnavailableError, type DocumentStorage } from "./storage";
-import { INGEST_JOB_TYPE, ingestJobKey, type DocumentRecord, type KnowledgeStore } from "./types";
+import {
+  INGEST_JOB_TYPE,
+  ingestJobKey,
+  type ChunkHit,
+  type DocumentRecord,
+  type KnowledgeStore,
+} from "./types";
 
 export interface KnowledgeConfig {
   maxUploadBytes: number;
+  /** Cosine similarity a passage needs to be returned (KNOWLEDGE_MIN_SIMILARITY). Default 0.35. */
+  minSimilarity?: number;
 }
 
 export interface KnowledgeServiceDeps {
@@ -24,7 +36,32 @@ export interface KnowledgeServiceDeps {
   storage: DocumentStorage;
   logger: Logger;
   config: KnowledgeConfig;
+  /** M4. Without one, search answers 503 (uploads and the rest keep working). */
+  embedder?: EmbeddingProvider;
   now?: () => Date;
+}
+
+/** Candidates taken from each ranking (vector, keyword) before fusion. */
+const SEARCH_CANDIDATES = 40;
+const DEFAULT_SEARCH_LIMIT = 5;
+const SNIPPET_CHARS = 600;
+
+/** Today's date in South Africa (YYYY-MM-DD), for document effective dates. */
+export function saToday(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Johannesburg",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+export function snippetOf(text: string, max = SNIPPET_CHARS): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
 const notFound = () => new AppError("RESOURCE_NOT_FOUND", "The requested resource was not found.");
@@ -70,8 +107,10 @@ export function createKnowledgeService({
   storage,
   logger,
   config,
+  embedder = unconfiguredEmbeddingProvider,
   now = () => new Date(),
 }: KnowledgeServiceDeps) {
+  const minSimilarity = config.minSimilarity ?? 0.35;
   const tooLarge = () =>
     new AppError(
       "PAYLOAD_TOO_LARGE",
@@ -110,6 +149,53 @@ export function createKnowledgeService({
         .catch((e: unknown) => logger.error({ requestId, err: e }, "could not mark the document failed"));
       throw new AppError("SERVICE_UNAVAILABLE", "File storage is unavailable. Please try again shortly.");
     }
+  }
+
+  /**
+   * Retrieval for the assistant (M5) and the admin test search: embeds the query, then ONE tenant-filtered
+   * hybrid query (company + active + in effect, in SQL). Returns [] when nothing reaches the threshold.
+   * The query text is never logged, stored or audited.
+   */
+  async function retrieve(
+    ctx: TenantContext,
+    query: string,
+    opts: { category?: DocumentCategory | null; limit?: number } = {},
+  ): Promise<ChunkHit[]> {
+    const started = Date.now();
+    let vector: number[];
+    try {
+      ({ vector } = await embedder.embedQuery(query));
+    } catch (err) {
+      if (err instanceof EmbeddingError) {
+        logger.warn({ code: err.code, status: err.status }, "query embedding failed");
+        throw new AppError(
+          "SERVICE_UNAVAILABLE",
+          "Search is temporarily unavailable. Try again in a minute.",
+        );
+      }
+      throw err;
+    }
+    const hits = await store.asTenant(ctx, (s) =>
+      s.searchChunks({
+        vector,
+        text: query,
+        category: opts.category ?? null,
+        limit: opts.limit ?? DEFAULT_SEARCH_LIMIT,
+        minSimilarity,
+        candidates: SEARCH_CANDIDATES,
+        today: saToday(now()),
+      }),
+    );
+    logger.info(
+      {
+        companyId: ctx.companyId,
+        results: hits.length,
+        topSimilarity: hits[0] ? Math.round(hits[0].similarity * 1000) / 1000 : null,
+        ms: Date.now() - started,
+      },
+      "knowledge search",
+    );
+    return hits;
   }
 
   return {
@@ -311,6 +397,27 @@ export function createKnowledgeService({
      * Archives the whole document (every version): chunks deleted, queued jobs cancelled, files kept in
      * private storage until the retention decision (C6). Archiving twice is a no-op.
      */
+    retrieve,
+
+    async search(ctx: TenantContext, body: KnowledgeSearchRequest): Promise<KnowledgeSearchResponse> {
+      const hits = await retrieve(ctx, body.query, { category: body.category, limit: body.limit });
+      return {
+        threshold: minSimilarity,
+        results: hits.map((h) => ({
+          chunkId: h.chunkId,
+          documentId: h.documentId,
+          documentTitle: h.documentTitle,
+          category: h.category,
+          version: h.version,
+          pageNumber: h.pageNumber,
+          sectionTitle: h.sectionTitle,
+          snippet: snippetOf(h.text),
+          similarity: Math.round(h.similarity * 1000) / 1000,
+          keywordMatch: h.keywordMatch,
+        })),
+      };
+    },
+
     async archive(ctx: TenantContext, id: string, requestId: string) {
       await store.asTenant(ctx, async (s) => {
         const target = await s.getDocument(id);

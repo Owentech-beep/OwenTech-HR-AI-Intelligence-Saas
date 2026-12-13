@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   createDocumentRequestSchema,
   createDocumentVersionRequestSchema,
+  knowledgeSearchRequestSchema,
   listDocumentsQuerySchema,
   updateDocumentRequestSchema,
 } from "@owentech/shared";
@@ -32,7 +33,7 @@ export interface KnowledgeRouterDeps {
 const emptyBodySchema = z.object({}).strict();
 
 /**
- * M3 knowledge-base routes (Technical Spec §7 "Knowledge base"). Same tenant chain as M2:
+ * M3/M4 knowledge-base routes (Technical Spec §7 "Knowledge base"). Same tenant chain as M2:
  * authenticate → per-user limit → memberships → tenant context (+ mismatch audit) → suspended block →
  * permission. Only company admins and HR managers hold knowledge.read / knowledge.manage.
  *
@@ -86,6 +87,12 @@ export function knowledgeRouter(
     const id = pathId(req, "documentId");
     emptyBodySchema.parse(req.body ?? {});
     res.status(202).json(await service.requestIngest(requireTenant(req), id, req.requestId));
+  });
+
+  // M4: admin "Test search". Counts against a per-company limit (each search calls the embedding provider).
+  r.post("/knowledge/search", ...read, limits.searches, async (req, res) => {
+    const body = knowledgeSearchRequestSchema.parse(req.body ?? {});
+    res.json(await service.search(requireTenant(req), body));
   });
 
   r.post(`${base}/:documentId/versions`, ...manage, limits.uploads, async (req, res) => {

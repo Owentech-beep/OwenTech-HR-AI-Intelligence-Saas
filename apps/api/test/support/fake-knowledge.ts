@@ -4,7 +4,9 @@ import { IngestionError } from "../../src/knowledge/ingestion/errors";
 import type { DocumentStorage } from "../../src/knowledge/storage";
 import { mapKnowledgeDbError } from "../../src/knowledge/pg-store";
 import type {
+  ChunkHit,
   ChunkInput,
+  ChunkSearch,
   ClaimedJob,
   DocumentRecord,
   KnowledgeScope,
@@ -14,6 +16,7 @@ import type {
 } from "../../src/knowledge/types";
 import type { TenantContext } from "../../src/tenancy/types";
 import type { AuditRow } from "./fake-store";
+import { cosine, words } from "./fake-embedder";
 
 /**
  * In-memory knowledge store, worker store and storage for route/worker tests. Mirrors what matters for
@@ -22,8 +25,11 @@ import type { AuditRow } from "./fake-store";
  */
 type Doc = Omit<DocumentRecord, "chunkCount"> & { companyId: string };
 interface Chunk extends ChunkInput {
+  id: string;
   companyId: string;
   documentId: string;
+  embedding: number[] | null;
+  embeddingModel: string | null;
 }
 interface Job {
   id: string;
@@ -199,7 +205,63 @@ export class FakeKnowledgeWorld {
       recordAudit: async (event) => {
         this.state.audit.push({ ...prepareAuditEvent(event), companyId: cid, actorUserId: ctx.userId });
       },
+      searchChunks: async (search) => this.search(cid, search),
     };
+  }
+
+  /** Mirrors the SQL in pg-store searchChunks: same filters, fusion and threshold. */
+  private search(cid: string, q: ChunkSearch): ChunkHit[] {
+    const docs = new Map(
+      this.state.docs
+        .filter(
+          (d) =>
+            d.companyId === cid &&
+            d.status === "active" &&
+            (!d.effectiveFrom || d.effectiveFrom <= q.today) &&
+            (!d.effectiveTo || d.effectiveTo >= q.today) &&
+            (q.category === null || d.category === q.category),
+        )
+        .map((d) => [d.id, d]),
+    );
+    const pool = this.state.chunks.filter((c) => c.companyId === cid && docs.has(c.documentId));
+    const qWords = new Set(words(q.text));
+    const sim = new Map(pool.filter((c) => c.embedding).map((c) => [c.id, cosine(c.embedding!, q.vector)]));
+    const vecRank = [...sim.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, q.candidates)
+      .map(([id]) => id);
+    const overlap = (c: Chunk) =>
+      words(`${c.sectionTitle ?? ""} ${c.text}`).filter((w) => qWords.has(w)).length;
+    const kwRank = pool
+      .filter((c) => overlap(c) > 0)
+      .sort((a, b) => overlap(b) - overlap(a) || a.id.localeCompare(b.id))
+      .slice(0, q.candidates)
+      .map((c) => c.id);
+    const ids = new Set([...vecRank, ...kwRank]);
+    return pool
+      .filter((c) => ids.has(c.id) && c.embedding)
+      .map((c) => {
+        const vr = vecRank.indexOf(c.id);
+        const kr = kwRank.indexOf(c.id);
+        const doc = docs.get(c.documentId)!;
+        return {
+          chunkId: c.id,
+          documentId: c.documentId,
+          documentTitle: doc.title,
+          category: doc.category,
+          version: doc.version,
+          chunkIndex: c.index,
+          pageNumber: c.pageNumber,
+          sectionTitle: c.sectionTitle,
+          text: c.text,
+          similarity: sim.get(c.id)!,
+          keywordMatch: kr >= 0,
+          score: (vr >= 0 ? 1 / (61 + vr) : 0) + (kr >= 0 ? 1 / (61 + kr) : 0),
+        };
+      })
+      .filter((h) => h.similarity >= q.minSimilarity)
+      .sort((a, b) => b.score - a.score || b.similarity - a.similarity || a.chunkId.localeCompare(b.chunkId))
+      .slice(0, q.limit);
   }
 
   workerStore(): WorkerStore {
@@ -264,14 +326,45 @@ export class FakeKnowledgeWorld {
         );
         return before - this.state.chunks.length;
       },
-      insertChunks: async (documentId, chunks) => {
+      insertChunks: async (documentId, chunks, model) => {
         if (!this.find(companyId, documentId)) throw Object.assign(new Error("fk"), { code: "23503" });
         for (const c of chunks) {
           if (this.state.chunks.some((x) => x.documentId === documentId && x.index === c.index)) {
             throw Object.assign(new Error("dup chunk"), { code: "23505" });
           }
-          this.state.chunks.push({ ...c, companyId, documentId });
+          const { embedding, ...rest } = c;
+          this.state.chunks.push({
+            ...rest,
+            id: randomUUID(),
+            companyId,
+            documentId,
+            embedding: [...embedding],
+            embeddingModel: model,
+          });
         }
+      },
+      listChunksToEmbed: async (documentId, model) =>
+        this.state.chunks
+          .filter(
+            (c) =>
+              c.companyId === companyId &&
+              c.documentId === documentId &&
+              (c.embedding === null || c.embeddingModel !== model),
+          )
+          .sort((a, b) => a.index - b.index)
+          .map((c) => ({ id: c.id, text: c.text })),
+      setChunkEmbeddings: async (documentId, items, model) => {
+        let n = 0;
+        for (const it of items) {
+          const c = this.state.chunks.find(
+            (x) => x.companyId === companyId && x.documentId === documentId && x.id === it.id,
+          );
+          if (!c) continue;
+          c.embedding = [...it.embedding];
+          c.embeddingModel = model;
+          n++;
+        }
+        return n;
       },
       finishJob: async (jobId, workerId, outcome) => {
         const job = this.state.jobs.find(
@@ -298,6 +391,81 @@ export class FakeKnowledgeWorld {
   }
   chunksOf(id: string) {
     return this.state.chunks.filter((c) => c.documentId === id);
+  }
+  /** Seeds an active document with chunks (embedded with `embed`, or left without vectors). */
+  seedActiveDocument(
+    companyId: string,
+    opts: {
+      title?: string;
+      category?: Doc["category"];
+      effectiveFrom?: string | null;
+      effectiveTo?: string | null;
+      status?: Doc["status"];
+      chunks: { text: string; sectionTitle?: string | null; pageNumber?: number | null }[];
+      embed?: (text: string) => number[];
+      model?: string;
+    },
+  ): string {
+    const id = randomUUID();
+    const at = this.clock();
+    this.state.docs.push({
+      id,
+      groupId: id,
+      companyId,
+      title: opts.title ?? "Seeded policy",
+      category: opts.category ?? "leave_policy",
+      version: 1,
+      status: opts.status ?? "active",
+      storagePath: `${companyId}/${id}/v1/${"0".repeat(32)}.pdf`,
+      mimeType: "application/pdf",
+      originalFileName: "seeded.pdf",
+      fileSizeBytes: 1000,
+      sha256: null,
+      pageCount: 1,
+      failureCode: null,
+      failureReason: null,
+      effectiveFrom: opts.effectiveFrom ?? null,
+      effectiveTo: opts.effectiveTo ?? null,
+      uploadedBy: null,
+      archivedAt: null,
+      createdAt: at,
+      updatedAt: at,
+    });
+    opts.chunks.forEach((c, index) =>
+      this.state.chunks.push({
+        id: randomUUID(),
+        companyId,
+        documentId: id,
+        index,
+        text: c.text,
+        tokenCount: Math.ceil(c.text.length / 4),
+        pageNumber: c.pageNumber ?? 1,
+        sectionTitle: c.sectionTitle ?? null,
+        embedding: opts.embed ? opts.embed(c.text) : null,
+        embeddingModel: opts.embed ? (opts.model ?? "fake-embed-1") : null,
+      }),
+    );
+    return id;
+  }
+  /** Queues a job directly (e.g. the migration-0013 backfill). */
+  queueJob(companyId: string, type: string, documentId: string, key = `${type}:${documentId}`) {
+    const id = randomUUID();
+    this.state.jobs.push({
+      id,
+      companyId,
+      type,
+      idempotencyKey: key,
+      payload: { documentId },
+      status: "queued",
+      attempts: 0,
+      maxAttempts: 3,
+      runAfter: this.clock(),
+      lockedUntil: null,
+      lockedBy: null,
+      lastErrorCode: null,
+      correlationId: null,
+    });
+    return id;
   }
   jobFor(documentId: string) {
     return this.state.jobs.find((j) => j.payload.documentId === documentId);

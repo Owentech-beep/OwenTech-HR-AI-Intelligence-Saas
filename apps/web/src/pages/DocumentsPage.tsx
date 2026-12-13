@@ -4,6 +4,7 @@ import { ErrorCode, type ListDocumentsResponse } from "@owentech/shared";
 import { useAuth } from "../auth/AuthContext";
 import { DocumentRow } from "../components/DocumentRow";
 import { DocumentUploadForm } from "../components/DocumentUploadForm";
+import { KnowledgeSearchPanel } from "../components/KnowledgeSearchPanel";
 import { Notice } from "../components/Notice";
 import { StatCard } from "../components/StatCard";
 import { primaryButton, secondaryButton } from "../components/buttons";
@@ -81,7 +82,7 @@ function errorCopy(error: unknown): ErrorCopy {
 }
 
 /**
- * Knowledge base (M3): company admins and HR managers upload PDF/DOCX policies, follow their processing and
+ * Knowledge base (M3, test search M4): company admins and HR managers upload PDF/DOCX policies, follow their processing and
  * replace or archive them. Who may do this is decided by the API (knowledge.read / knowledge.manage); this
  * page only shows what the API returns, including a 403 as a "not available for your role" state.
  */
@@ -323,6 +324,9 @@ export function DocumentsPage() {
           Statuses update automatically while documents are processing.
         </p>
       ) : null}
+
+      {/* M4: only useful once something is in use (search covers active documents only). */}
+      {summary.live > 0 ? <KnowledgeSearchPanel /> : null}
     </div>
   );
 }

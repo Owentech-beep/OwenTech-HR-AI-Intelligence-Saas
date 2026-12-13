@@ -46,6 +46,11 @@ Format: **Context → Decision → Consequences.** Status is _Proposed_ until Ow
 **Decision:** Voyage adapter; the vector column dimension is set in the M3 migration to the chosen model's output dimension and documented. Changing models = new column/re-index migration.
 **M3:** `document_chunks.embedding extensions.vector(1024)` — 1024 is `voyage-4-lite`'s default output dimension (it also offers 256/512/2048). M4 must request exactly 1024 dimensions.
 **Consequences:** Re-indexing cost on model change; acceptable at pilot scale.
+**M4 (Owen, 2026-12-13):** chunks store `embedding_model`; a `document.embed` job re-embeds chunks whose model differs
+(also used for the M3 backfill). Queries use `input_type: "query"`, passages `"document"`. Voyage vectors come back
+normalised (length 1.0, measured on dev). **No vector index yet:** retrieval is an exact cosine scan within one
+company's chunks (fast at pilot scale, never misses a match); an approximate HNSW index combined with the
+`company_id` filter can silently drop results. Add one (with pgvector iterative scans) when measured latency needs it.
 
 ## ADR-007 Postgres-backed jobs and outbox — no Redis yet — _Accepted (Owen, 2026-12-12)_
 

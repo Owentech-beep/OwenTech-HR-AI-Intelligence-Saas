@@ -37,7 +37,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** unit (tenant resolver, RBAC), integration against dev Supabase (RLS), `tests/tenant-isolation/` suite started (Company A vs B for every resource so far).
 - **Exit:** 100% cross-tenant attempts denied; SEC review has no open high findings.
 
-## M3 — Private storage and document ingestion (in progress — plan: `docs/plans/m3-documents-ingestion.md`)
+## M3 — Private storage and document ingestion ✅ (done — merged 2026-12-13, PR #6; plan: `docs/plans/m3-documents-ingestion.md`)
 
 **Owner:** BE (storage, jobs) + AI (parsing, chunking)
 
@@ -48,7 +48,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** chunker unit tests, corrupt/encrypted/oversize file rejection, path-tampering, cross-tenant document access.
 - **Exit:** sample handbook ingests to `active`; failures show admin-readable reason.
 
-## M4 — Embeddings and tenant-filtered retrieval
+## M4 — Embeddings and tenant-filtered retrieval (in review — plan: `docs/plans/m4-embeddings-retrieval.md`)
 
 **Owner:** AI
 
@@ -56,6 +56,10 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - Hybrid retrieval: pgvector similarity + Postgres FTS, **`company_id` and `status='active'` in the SQL WHERE**, relevance threshold.
 - **Tests:** retrieval never returns another tenant's chunk (seeded collision test), threshold behaviour, archived docs excluded.
 - **Exit:** retrieval quality spot-check on synthetic handbook.
+- **Result (2026-12-13, `npm run knowledge:spot-check`, voyage-4-lite):** the right passage ranked first for 8/8
+  answerable questions; scores 0.355–0.601 answerable vs 0.089–0.432 unanswerable, so the threshold was set to
+  0.35 (no answerable question refused). Weak matches above it (e.g. "company car" → remote-work passage) are left
+  to M5's citation check and evals. Follow-up for M5 evals: section-aligned chunks should separate scores better.
 
 ## M5 — AI assistant, citations, abstention, metering
 

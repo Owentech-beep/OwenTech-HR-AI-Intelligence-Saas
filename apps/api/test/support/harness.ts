@@ -9,6 +9,7 @@ import type { DataStore } from "../../src/tenancy/types";
 import { createKnowledgeService } from "../../src/knowledge/service";
 import type { KnowledgeStore } from "../../src/knowledge/types";
 import type { DocumentStorage } from "../../src/knowledge/storage";
+import type { EmbeddingProvider } from "../../src/ai/embeddings";
 
 export const TEST_SUPABASE_URL = "https://test-project.supabase.example";
 export const TEST_ISSUER = `${TEST_SUPABASE_URL}/auth/v1`;
@@ -51,7 +52,14 @@ export async function buildTestApp(
     now?: () => Date;
     rateLimits?: Partial<RateLimitSettings>;
     /** M3: mount the knowledge routes over this store and storage. */
-    knowledge?: { store: KnowledgeStore; storage: DocumentStorage; maxUploadBytes?: number };
+    knowledge?: {
+      store: KnowledgeStore;
+      storage: DocumentStorage;
+      maxUploadBytes?: number;
+      /** M4: query embedder for search (default: none configured → search answers 503). */
+      embedder?: EmbeddingProvider;
+      minSimilarity?: number;
+    };
   } = {},
 ) {
   const keys = await createTestKeys();
@@ -69,7 +77,11 @@ export async function buildTestApp(
         store: opts.knowledge.store,
         storage: opts.knowledge.storage,
         logger,
-        config: { maxUploadBytes: opts.knowledge.maxUploadBytes ?? 10 * 1024 * 1024 },
+        config: {
+          maxUploadBytes: opts.knowledge.maxUploadBytes ?? 10 * 1024 * 1024,
+          minSimilarity: opts.knowledge.minSimilarity,
+        },
+        ...(opts.knowledge.embedder ? { embedder: opts.knowledge.embedder } : {}),
         now: opts.now,
       })
     : undefined;
