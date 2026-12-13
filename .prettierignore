@@ -4,3 +4,9 @@ coverage
 package-lock.json
 docs/spec
 .claude/logs
+# Third-party agent skills installed with `npx skills` (tracked in skills-lock.json); keep them byte-for-byte.
+.claude/skills/claude-api
+.claude/skills/find-skills
+.claude/skills/frontend-design
+.claude/skills/webapp-testing
+skills-lock.json
