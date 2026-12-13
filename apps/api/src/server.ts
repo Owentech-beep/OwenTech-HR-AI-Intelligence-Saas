@@ -6,6 +6,9 @@ import { PgDataStore } from "./tenancy/pg-store";
 import { createSupabaseJwtVerifier } from "./auth/jwt";
 import { createSupabaseInviteMailer } from "./auth/invite-mailer";
 import { createTenancyService } from "./tenancy/service";
+import { PgKnowledgeStore } from "./knowledge/pg-store";
+import { createSupabaseDocumentStorage } from "./knowledge/storage";
+import { createKnowledgeService } from "./knowledge/service";
 
 const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL);
@@ -26,6 +29,17 @@ const service = createTenancyService({
   },
 });
 
+const knowledge = createKnowledgeService({
+  store: new PgKnowledgeStore(database),
+  storage: createSupabaseDocumentStorage({
+    supabaseUrl: env.SUPABASE_URL,
+    serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+    bucket: env.SUPABASE_STORAGE_BUCKET,
+  }),
+  logger,
+  config: { maxUploadBytes: env.KNOWLEDGE_MAX_UPLOAD_MB * 1024 * 1024 },
+});
+
 const app = createApp({
   env,
   logger,
@@ -36,6 +50,7 @@ const app = createApp({
     service,
     logger,
   },
+  knowledge,
 });
 
 // Security review M2: never serve staging/production traffic through a login role that bypasses RLS.

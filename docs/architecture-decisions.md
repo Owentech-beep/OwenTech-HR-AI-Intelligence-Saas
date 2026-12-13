@@ -40,16 +40,18 @@ Format: **Context → Decision → Consequences.** Status is _Proposed_ until Ow
 **Decision:** `ChatModelProvider` and `EmbeddingProvider` interfaces. Claude adapter reads `ANTHROPIC_MODEL_FAST` / `ANTHROPIC_MODEL_QUALITY`; routing thresholds, max tokens, timeouts in config. Each routing decision is logged with the reason.
 **Consequences:** Provider swaps are config/adapter changes. Evals must be rerun when routing or models change.
 
-## ADR-006 Embeddings: Voyage via adapter, fixed vector dimension — _Proposed_
+## ADR-006 Embeddings: Voyage via adapter, fixed vector dimension — _Accepted (Owen, 2026-12-12)_
 
 **Context:** Claude has no embedding model; spec proposes `voyage-4-lite` provisionally.
 **Decision:** Voyage adapter; the vector column dimension is set in the M3 migration to the chosen model's output dimension and documented. Changing models = new column/re-index migration.
+**M3:** `document_chunks.embedding extensions.vector(1024)` — 1024 is `voyage-4-lite`'s default output dimension (it also offers 256/512/2048). M4 must request exactly 1024 dimensions.
 **Consequences:** Re-indexing cost on model change; acceptable at pilot scale.
 
-## ADR-007 Postgres-backed jobs and outbox — no Redis yet — _Proposed_
+## ADR-007 Postgres-backed jobs and outbox — no Redis yet — _Accepted (Owen, 2026-12-12)_
 
 **Context:** Low initial volume; spec §13 says not to add Redis without need.
 **Decision:** A `jobs` table claimed with `FOR UPDATE SKIP LOCKED`, idempotency keys, attempts, backoff, dead-letter. Same pattern for `notification_outbox`. Worker runs as a separate process entry point in `apps/api`.
+**M3:** the worker runs as its own RLS-bound role `app_worker`; `app.claim_next_job()` (SECURITY DEFINER) is its only cross-tenant access, and each job is then processed inside that job's company context. Leases (`locked_until`) recover jobs from a crashed worker.
 **Consequences:** One fewer service to run and pay for. Revisit when measured throughput demands it.
 
 ## ADR-008 n8n is internal alerting only — _Proposed_

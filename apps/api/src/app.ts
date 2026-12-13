@@ -9,6 +9,8 @@ import { errorHandler, notFound } from "./middleware/error-handler";
 import { healthRouter, type ReadinessCheck } from "./routes/health";
 import { tenancyRouter, type TenancyRouterDeps } from "./routes/tenancy";
 import { createRateLimiters, type RateLimitSettings } from "./middleware/rate-limit";
+import { knowledgeRouter } from "./routes/knowledge";
+import type { KnowledgeService } from "./knowledge/service";
 
 export interface AppDeps {
   env: Pick<Env, "APP_URL" | "NODE_ENV">;
@@ -16,6 +18,8 @@ export interface AppDeps {
   readinessChecks?: Record<string, ReadinessCheck>;
   /** M2 auth/workspace/platform routes. Omitted only by tests that exercise the bare skeleton. */
   tenancy?: TenancyRouterDeps;
+  /** M3 knowledge-base routes (need `tenancy` for authentication and membership resolution). */
+  knowledge?: KnowledgeService;
   /** Overrides for the default rate limits (tests). The limits themselves are always on. */
   rateLimits?: Partial<RateLimitSettings>;
   /** Clock for the rate limiters (tests). */
@@ -23,7 +27,15 @@ export interface AppDeps {
 }
 
 /** Builds the Express app without listening, so tests can drive it with Supertest. */
-export function createApp({ env, logger, readinessChecks, tenancy, rateLimits, now }: AppDeps): Express {
+export function createApp({
+  env,
+  logger,
+  readinessChecks,
+  tenancy,
+  knowledge,
+  rateLimits,
+  now,
+}: AppDeps): Express {
   const app = express();
   const limiters = createRateLimiters(rateLimits, now);
 
@@ -46,6 +58,21 @@ export function createApp({ env, logger, readinessChecks, tenancy, rateLimits, n
   app.use(`${API_V1}/health`, healthRouter(readinessChecks));
   // Per-IP limit for everything else under /api/v1 (health is answered above and never counted).
   app.use(API_V1, limiters.ip);
+  // Knowledge first: the tenancy router ends with a catch-all authenticate for unknown paths.
+  if (tenancy && knowledge) {
+    app.use(
+      API_V1,
+      knowledgeRouter(
+        {
+          verifier: tenancy.verifier,
+          tenancyStore: tenancy.store,
+          service: knowledge,
+          logger: tenancy.logger,
+        },
+        limiters,
+      ),
+    );
+  }
   if (tenancy) app.use(API_V1, tenancyRouter(tenancy, limiters));
 
   app.use(notFound);

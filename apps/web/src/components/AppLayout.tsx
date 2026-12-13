@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 
+// Corbel-style pill navigation: the current page is a dark pill inside a light track.
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-lg px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none ${
-    isActive ? "bg-brand-50 text-brand-700" : "text-slate-700 hover:bg-slate-100"
+  `inline-flex min-h-9 items-center rounded-full px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none ${
+    isActive ? "bg-brand-900 text-white" : "text-slate-700 hover:bg-white"
   }`;
 
 /** App shell. Shows account navigation and sign-out when signed in. */
@@ -35,9 +36,15 @@ export function AppLayout() {
             </span>
             {signedIn ? (
               <nav aria-label="Account" className="flex flex-wrap items-center gap-1">
-                <NavLink to="/me" className={navLinkClass}>
-                  My account
-                </NavLink>
+                <div className="flex items-center gap-1 rounded-full bg-slate-100 p-1">
+                  {/* Shown to every member; the API decides access and the page explains a 403. */}
+                  <NavLink to="/documents" className={navLinkClass}>
+                    Documents
+                  </NavLink>
+                  <NavLink to="/me" className={navLinkClass}>
+                    My account
+                  </NavLink>
+                </div>
                 {user?.email ? (
                   <span className="hidden max-w-48 truncate px-2 text-sm text-slate-600 sm:inline">
                     {user.email}
@@ -50,7 +57,7 @@ export function AppLayout() {
                     setSigningOut(true);
                     void signOut().finally(() => setSigningOut(false));
                   }}
-                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none disabled:opacity-60"
+                  className="min-h-11 rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none disabled:opacity-60"
                 >
                   {signingOut ? "Signing out…" : "Sign out"}
                 </button>

@@ -36,7 +36,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const emptyBodySchema = z.object({}).strict();
 
 /** Path ids that aren't UUIDs can't exist: 404, same as another tenant's id (no existence leak). */
-function pathId(req: Request, name: string): string {
+export function pathId(req: Request, name: string): string {
   const v = req.params[name];
   if (typeof v !== "string" || !UUID.test(v)) {
     throw new AppError("RESOURCE_NOT_FOUND", "The requested resource was not found.");

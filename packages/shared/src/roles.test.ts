@@ -12,7 +12,14 @@ import {
 // Expected matrix mirrors Technical Spec §6. If this table changes, the spec must change first.
 const EXPECTED: Record<CompanyRole, Permission[]> = {
   company_admin: [...PERMISSIONS],
-  hr_manager: ["company.read", "members.read", "invitations.create", "invitations.revoke"],
+  hr_manager: [
+    "company.read",
+    "members.read",
+    "invitations.create",
+    "invitations.revoke",
+    "knowledge.read",
+    "knowledge.manage",
+  ],
   line_manager: ["company.read"],
   employee: ["company.read"],
 };

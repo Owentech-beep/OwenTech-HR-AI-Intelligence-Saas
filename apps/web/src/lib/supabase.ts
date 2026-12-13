@@ -1,8 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * Browser Supabase client, used for authentication only.
- * Uses the public anon key — data access goes through our API, which enforces tenancy and permissions.
+ * Browser Supabase client, used for authentication and for uploading to API-signed storage targets
+ * (storageUpload.ts). Uses the public anon key — data access goes through our API, which enforces tenancy and
+ * permissions; the private bucket has no storage policies, so this client can't read or list files.
  */
 let client: SupabaseClient | null | undefined;
 

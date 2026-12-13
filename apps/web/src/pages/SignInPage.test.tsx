@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 import type { MagicLinkResult } from "../auth/AuthContext";
@@ -42,7 +42,7 @@ describe("SignInPage", () => {
     await act(async () => resolve("sent"));
 
     const heading = await screen.findByRole("heading", { name: "Check your email" });
-    expect(heading).toHaveFocus();
+    await waitFor(() => expect(heading).toHaveFocus()); // focus moves in an effect after render
     expect(screen.getByText(/belongs to an OwenTech HR Intelligence account/)).toBeInTheDocument();
   });
 
@@ -64,7 +64,7 @@ describe("SignInPage", () => {
     // Never reveals whether the account exists.
     expect(alert).not.toHaveTextContent(/not found|no account|exist/i);
     const input = screen.getByLabelText("Work email");
-    expect(input).toHaveFocus();
+    await waitFor(() => expect(input).toHaveFocus());
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription(/couldn’t send/);
   });

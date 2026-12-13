@@ -19,6 +19,14 @@ export const AUDIT_METADATA_ALLOWLIST = {
   "security.tenant_mismatch": ["source", "attemptedCompanyId"],
   "security.platform_access_denied": ["route"],
   "platform.companies_listed": [],
+  // M3 knowledge base: ids, versions, types and failure codes only — never titles, file names or text.
+  "document.upload_created": ["version", "category", "mimeType", "fileSizeBytes"],
+  "document.version_created": ["version", "replacedUploadId"],
+  "document.ingest_requested": ["version"],
+  "document.updated": ["fields"],
+  "document.archived": ["versions"],
+  "document.activated": ["version", "chunkCount", "pageCount", "supersededDocumentId"],
+  "document.ingest_failed": ["version", "failureCode", "attempts"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type AuditAction = keyof typeof AUDIT_METADATA_ALLOWLIST;

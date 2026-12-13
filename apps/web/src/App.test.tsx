@@ -73,6 +73,7 @@ describe("App", () => {
     );
     const { auth } = renderWithAuth(<App />);
     expect(screen.getByRole("link", { name: "My account" })).toHaveAttribute("href", "/me");
+    expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute("href", "/documents");
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(auth.signOut).toHaveBeenCalled();
   });
