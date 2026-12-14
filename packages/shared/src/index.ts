@@ -7,3 +7,4 @@ export * from "./plans";
 export * from "./assistant";
 export * from "./requests";
 export * from "./usage";
+export * from "./incidents";

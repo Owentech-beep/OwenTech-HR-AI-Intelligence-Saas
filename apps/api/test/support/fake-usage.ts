@@ -289,6 +289,14 @@ export class FakeUsageWorld {
           deadLast24h: 0,
           oldestQueuedSeconds: null,
           lastFinishedAt: null,
+          alerts: {
+            pending: 0,
+            retrying: 0,
+            deadLetter: 0,
+            oldestPendingSeconds: null,
+            openIncidents: 0,
+            lastSentAt: null,
+          },
         };
       },
     };

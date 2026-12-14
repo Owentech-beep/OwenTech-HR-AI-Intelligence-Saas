@@ -78,6 +78,14 @@ const envSchema = z.object({
   /** e.g. "OwenTech HR <hr@notify.yourdomain.co.za>" (a domain verified in Resend). */
   EMAIL_FROM: z.preprocess(blankAsUnset, z.string().min(3).max(200).optional()),
   EMAIL_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(15_000),
+  // M8 incident alerts (ADR-008). The worker's notifier posts signed alerts to this private n8n webhook. Unset
+  // in development = alerts wait in the outbox (nothing is lost); staging/production refuse to start without
+  // them (see alertConfigProblem).
+  N8N_INCIDENT_WEBHOOK_URL: z.preprocess(blankAsUnset, z.url().optional()),
+  /** Shared HMAC secret, also stored in n8n's Crypto credential. At least 32 characters. */
+  N8N_WEBHOOK_SHARED_SECRET: z.preprocess(blankAsUnset, z.string().min(32).max(512).optional()),
+  NOTIFIER_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(60_000).default(5_000),
+  NOTIFIER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(10_000),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -101,4 +109,28 @@ export function requireServerSecrets(env: Env): ServerEnv {
   const missing = SERVER_REQUIRED.filter((k) => !env[k]);
   if (missing.length) throw new Error(`Missing server configuration: ${missing.join(", ")}`);
   return env as ServerEnv;
+}
+
+/**
+ * M8: what is wrong with the alert settings, if anything (names only, never values). Development may run
+ * without alerts; staging and production may not, and need an https webhook.
+ */
+export function alertConfigProblem(env: Env): string | null {
+  const url = env.N8N_INCIDENT_WEBHOOK_URL;
+  const secret = env.N8N_WEBHOOK_SHARED_SECRET;
+  const strict = env.NODE_ENV === "staging" || env.NODE_ENV === "production";
+  if (!url && !secret)
+    return strict ? "N8N_INCIDENT_WEBHOOK_URL and N8N_WEBHOOK_SHARED_SECRET are not set" : null;
+  if (!url) return "N8N_INCIDENT_WEBHOOK_URL is not set";
+  if (!secret) return "N8N_WEBHOOK_SHARED_SECRET is not set";
+  if (strict && !url.startsWith("https://"))
+    return "N8N_INCIDENT_WEBHOOK_URL must use https:// outside development";
+  return null;
+}
+
+/** True when the notifier can deliver alerts. */
+export function alertsConfigured(env: Env): boolean {
+  return (
+    !!env.N8N_INCIDENT_WEBHOOK_URL && !!env.N8N_WEBHOOK_SHARED_SECRET && alertConfigProblem(env) === null
+  );
 }

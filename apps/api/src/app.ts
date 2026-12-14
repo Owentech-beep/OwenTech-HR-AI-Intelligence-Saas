@@ -17,6 +17,9 @@ import type { AssistantService } from "./assistant/service";
 import { requestsRouter } from "./routes/requests";
 import type { RequestService } from "./requests/service";
 import { usageRouter } from "./routes/usage";
+import { incidentRouter } from "./routes/incidents";
+import type { IncidentRecorder } from "./incidents/recorder";
+import type { IncidentService } from "./incidents/service";
 import type { UsageService } from "./usage/service";
 
 export interface AppDeps {
@@ -33,6 +36,10 @@ export interface AppDeps {
   requests?: RequestService;
   /** M7 plans, entitlements, usage and dashboards (need `tenancy`); also guards the other areas' plan features. */
   usage?: UsageService;
+  /** M8: records incidents (unexpected errors, tenant mismatches; services get their own). */
+  incidents?: IncidentRecorder;
+  /** M8: Platform page incident routes (need `tenancy`). */
+  incidentService?: IncidentService;
   /** Public price list for the marketing site (GET /plans). */
   plans?: PlansStore;
   /** Overrides for the default rate limits (tests). The limits themselves are always on. */
@@ -51,6 +58,8 @@ export function createApp({
   assistant,
   requests,
   usage,
+  incidents,
+  incidentService,
   plans,
   rateLimits,
   now,
@@ -62,6 +71,12 @@ export function createApp({
   app.set("trust proxy", 1); // Render/Vercel sit behind one proxy
 
   app.use(requestId);
+  if (incidents) {
+    app.use((req, _res, next) => {
+      req.incidents = incidents;
+      next();
+    });
+  }
   app.use(requestLogger(logger));
   app.use(helmet());
   app.use(
@@ -130,6 +145,20 @@ export function createApp({
       API_V1,
       usageRouter(
         { verifier: tenancy.verifier, tenancyStore: tenancy.store, service: usage, logger: tenancy.logger },
+        limiters,
+      ),
+    );
+  }
+  if (tenancy && incidentService) {
+    app.use(
+      API_V1,
+      incidentRouter(
+        {
+          verifier: tenancy.verifier,
+          tenancyStore: tenancy.store,
+          service: incidentService,
+          logger: tenancy.logger,
+        },
         limiters,
       ),
     );

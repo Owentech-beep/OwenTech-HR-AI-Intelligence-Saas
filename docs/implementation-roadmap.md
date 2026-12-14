@@ -93,7 +93,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** quota enforcement, unit conversion, idempotent metering, platform-only endpoints.
 - **Exit:** a tenant at 100% cannot trigger billable calls.
 
-## M8 — Incident outbox and n8n alerts
+## M8 — Incident outbox and n8n alerts (in progress on `feat/m8-incident-alerts` — plan: `docs/plans/m8-incident-alerts.md`)
 
 **Owner:** BE
 

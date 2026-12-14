@@ -10,6 +10,7 @@ import {
 } from "@owentech/shared";
 import { FakeDataStore } from "./support/fake-store";
 import { buildTestApp } from "./support/harness";
+import { FakeIncidentWorld } from "./support/fake-incidents";
 import { FakeDocumentStorage, FakeKnowledgeWorld } from "./support/fake-knowledge";
 import { FakeEmbedder } from "./support/fake-embedder";
 import { makePdf, policySentences } from "./support/document-fixtures";
@@ -34,6 +35,7 @@ const users: Record<string, User> = {};
 
 const logger = createLogger("silent", "worker-test");
 let worker: ReturnType<typeof createWorker>;
+let incidents: FakeIncidentWorld;
 
 beforeEach(async () => {
   store = new FakeDataStore();
@@ -41,8 +43,10 @@ beforeEach(async () => {
   storage = new FakeDocumentStorage();
   clock = new Date("2026-12-12T08:00:00Z");
   world.clock = () => clock;
+  incidents = new FakeIncidentWorld();
   ({ app, tokenFor } = await buildTestApp(store, {
     knowledge: { store: world.knowledgeStore(), storage, maxUploadBytes: 1024 * 1024 },
+    incidents,
   }));
   coA = store.addCompany({ name: "Alpha Foods" });
   coB = store.addCompany({ name: "Beta Logistics" });
@@ -58,6 +62,7 @@ beforeEach(async () => {
     storage,
     embedder: new FakeEmbedder(),
     logger,
+    incidents: incidents.recorder(),
     now: () => clock,
     workerId: "test-worker",
     config: {
@@ -203,6 +208,9 @@ describe("upload request", () => {
       .send(newDoc());
     expectError(res, 503, "SERVICE_UNAVAILABLE");
     expect(world.state.docs[0]).toMatchObject({ status: "failed", failureCode: "storage_unavailable" });
+    expect(incidents.of("storage.unavailable")).toEqual([
+      expect.objectContaining({ correlationId: res.body.error.requestId }),
+    ]);
   });
 
   it("limits uploads per company", async () => {
@@ -340,6 +348,10 @@ describe("worker", () => {
     expect(await worker.tick()).toBe("dead");
     expect(world.jobFor(id)).toMatchObject({ status: "dead", attempts: 3 });
     expect(world.doc(id)).toMatchObject({ status: "failed", failureCode: "retries_exhausted" });
+    // M8: a dead-lettered job is reported once (retries before it are not).
+    expect(incidents.recorded).toEqual([
+      expect.objectContaining({ eventType: "ai.embedding_job_dead", detailCode: "document.ingest" }),
+    ]);
   });
 
   it("recovers a job whose worker crashed (lease expiry), and dead-letters on the final attempt", async () => {

@@ -30,6 +30,7 @@ import {
   voidUsageBlock,
 } from "../lib/usage";
 import { useWorkspace } from "../workspace/WorkspaceContext";
+import { IncidentsCard } from "../components/platform/IncidentsCard";
 
 const inputClass =
   "mt-1 block min-h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-foreground focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none aria-invalid:border-danger";
@@ -309,35 +310,62 @@ function ManageCompany({
 
 function HealthCard({ health }: { health: PlatformHealthResponse | null }) {
   const j = health?.jobs;
-  const rows: [string, string][] = j
+  const a = health?.alerts;
+  const mins = (sec: number | null) => (sec === null ? "—" : `${Math.round(sec / 60)} min`);
+  const jobRows: [string, string][] = j
     ? [
         ["Queued jobs", String(j.queued)],
         ["Running", String(j.running)],
         ["Failed (24 h)", String(j.failedLast24h)],
         ["Dead-lettered (24 h)", String(j.deadLast24h)],
-        [
-          "Oldest waiting",
-          j.oldestQueuedSeconds === null ? "—" : `${Math.round(j.oldestQueuedSeconds / 60)} min`,
-        ],
+        ["Oldest waiting", mins(j.oldestQueuedSeconds)],
         ["Last job finished", j.lastFinishedAt ? formatDay(j.lastFinishedAt) : "—"],
       ]
     : [];
+  const alertRows: [string, string][] = a
+    ? [
+        ["Open incidents", String(a.openIncidents)],
+        ["Alerts waiting", String(a.pending + a.retrying)],
+        ["Not delivered", String(a.deadLetter)],
+        ["Oldest waiting", mins(a.oldestPendingSeconds)],
+        ["Last alert sent", a.lastSentAt ? formatDay(a.lastSentAt) : "—"],
+      ]
+    : [];
+  const list = (rows: [string, string][]) => (
+    <dl className="mt-2 space-y-1.5 text-[13.5px]">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex justify-between gap-3">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="font-medium tabular-nums">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
   return (
     <Card className="xl:col-span-4" labelledBy="health-heading">
-      <CardTitle id="health-heading">Background jobs</CardTitle>
-      {j ? (
-        <dl className="mt-3 space-y-1.5 text-[13.5px]">
-          {rows.map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">{k}</dt>
-              <dd className="font-medium tabular-nums">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
+      <CardTitle id="health-heading">System health</CardTitle>
+      {!j ? (
         <p className="mt-3 text-sm text-muted-foreground">Not available right now.</p>
+      ) : (
+        <>
+          <h3 className="mt-3 text-[13px] font-medium">Background jobs</h3>
+          {list(jobRows)}
+          <h3 className="mt-4 text-[13px] font-medium">Incident alerts</h3>
+          {a && !a.configured ? (
+            <p className="mt-2 rounded-[12px] bg-warning-soft px-3 py-2 text-[12.5px] text-warning">
+              Alerts aren’t set up: they wait here until the n8n webhook settings are added (see
+              n8n/README.md).
+            </p>
+          ) : null}
+          {list(alertRows)}
+          {a && a.deadLetter > 0 ? (
+            <p className="mt-2 text-[12.5px] font-medium text-danger">
+              {a.deadLetter} {a.deadLetter === 1 ? "alert" : "alerts"} couldn’t be delivered: see Incidents
+              below.
+            </p>
+          ) : null}
+        </>
       )}
-      <p className="mt-4 text-[12.5px] text-muted-foreground">Incidents and alert delivery arrive in M8.</p>
     </Card>
   );
 }
@@ -538,6 +566,8 @@ export function PlatformPage() {
             </table>
           </div>
         </Card>
+
+        <IncidentsCard onChanged={() => setReload((n) => n + 1)} />
 
         {company ? (
           <ManageCompany

@@ -32,6 +32,7 @@ import { AppError } from "../lib/app-error";
 import type { Logger } from "../lib/logger";
 import type { KnowledgeService, QueryEmbeddingUsage } from "../knowledge/service";
 import type { UsageGate } from "../usage/service";
+import type { IncidentRecorder } from "../incidents/recorder";
 import { saToday, snippetOf } from "../knowledge/service";
 import type { ChunkHit } from "../knowledge/types";
 import type { TenantContext } from "../tenancy/types";
@@ -80,6 +81,8 @@ export interface AssistantServiceDeps {
   provider?: ChatModelProvider;
   /** M7: plan feature and monthly allowance checks, and the usage warnings. */
   usage: UsageGate;
+  /** M8: repeated provider failures alert OwenTech (5 in 10 minutes). */
+  incidents?: IncidentRecorder;
   logger: Logger;
   config: AssistantConfig;
   now?: () => Date;
@@ -230,6 +233,7 @@ export function createAssistantService({
   knowledge,
   provider,
   usage,
+  incidents,
   logger,
   config,
   now = () => new Date(),
@@ -498,6 +502,12 @@ export function createAssistantService({
         await markFailed(ctx, question.id, [embedEvent], requestId);
         if (err instanceof ChatProviderError) {
           logger.warn({ code: err.code, status: err.status, route: decision.route }, "assistant call failed");
+          if (err.code !== "not_configured" && err.code !== "bad_request") {
+            void incidents?.record("ai.chat_provider_failed", {
+              detailCode: err.status ? `http_${err.status}` : err.code,
+              correlationId: requestId,
+            });
+          }
           throw err.code === "not_configured" ? unavailable() : providerBusy();
         }
         throw err;

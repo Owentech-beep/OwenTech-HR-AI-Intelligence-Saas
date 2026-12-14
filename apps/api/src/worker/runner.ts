@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { randomBytes } from "node:crypto";
+import type { IncidentRecorder } from "../incidents/recorder";
 import type { Logger } from "../lib/logger";
 import { IngestionError, failureMessage, type IngestionFailureCode } from "../knowledge/ingestion/errors";
 import {
@@ -57,6 +58,8 @@ export interface WorkerDeps {
    * cancelled / email_not_configured.
    */
   email?: { sender: EmailSender; appUrl: string };
+  /** M8: dead-lettered jobs and failing documents alert OwenTech. */
+  incidents?: IncidentRecorder;
   /** Test seam: replace the CPU pipeline. */
   process?: (buf: Buffer, mime: KnowledgeMimeType, limits: IngestionLimits) => Promise<ProcessedDocument>;
 }
@@ -431,6 +434,19 @@ export function createWorker(deps: WorkerDeps) {
     }
   }
 
+  /** M8: which job results OwenTech should hear about (thresholds live in the incident catalogue). */
+  async function reportIncident(job: ClaimedJob, outcome: JobOutcome): Promise<void> {
+    if (!deps.incidents) return;
+    const correlationId = job.correlationId ?? undefined;
+    if (outcome === "dead" && job.type === NOTIFY_EMAIL_JOB_TYPE) {
+      await deps.incidents.record("email.delivery_dead", { correlationId });
+    } else if (outcome === "dead") {
+      await deps.incidents.record("ai.embedding_job_dead", { detailCode: job.type, correlationId });
+    } else if (outcome === "failed" && job.type === INGEST_JOB_TYPE) {
+      await deps.incidents.record("knowledge.ingest_failed", { correlationId });
+    }
+  }
+
   async function handle(job: ClaimedJob): Promise<JobOutcome> {
     const started = Date.now();
     let outcome: JobOutcome;
@@ -463,6 +479,7 @@ export function createWorker(deps: WorkerDeps) {
       },
       "job finished",
     );
+    await reportIncident(job, outcome);
     return outcome;
   }
 

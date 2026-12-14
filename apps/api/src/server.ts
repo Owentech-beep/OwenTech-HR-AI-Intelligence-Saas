@@ -1,4 +1,4 @@
-import { loadEnv, requireServerSecrets } from "./config/env";
+import { alertsConfigured, loadEnv, requireServerSecrets } from "./config/env";
 import { createLogger } from "./lib/logger";
 import { createApp } from "./app";
 import { createDatabase, loginRoleVerdict } from "./db/client";
@@ -18,6 +18,9 @@ import { createRequestService } from "./requests/service";
 import { PgRequestStore } from "./requests/pg-store";
 import { createUsageService } from "./usage/service";
 import { PgUsageStore } from "./usage/pg-store";
+import { createIncidentRecorder } from "./incidents/recorder";
+import { PgIncidentWriteStore, PgPlatformIncidentStore } from "./incidents/pg-store";
+import { createIncidentService } from "./incidents/service";
 
 const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL);
@@ -39,7 +42,13 @@ const service = createTenancyService({
 });
 
 // M7: plan features, monthly AI allowance and seat checks; the assistant and the test search ask it first.
-const usage = createUsageService({ store: new PgUsageStore(database), logger });
+// M8: incidents are recorded by the API as app_api; the worker's notifier delivers the alerts.
+const incidents = createIncidentRecorder({ store: new PgIncidentWriteStore(database, "api"), logger });
+const usage = createUsageService({
+  store: new PgUsageStore(database),
+  logger,
+  alertsConfigured: alertsConfigured(env),
+});
 
 const knowledge = createKnowledgeService({
   store: new PgKnowledgeStore(database),
@@ -50,6 +59,7 @@ const knowledge = createKnowledgeService({
   }),
   logger,
   usage: usage.gate,
+  incidents,
   config: {
     maxUploadBytes: env.KNOWLEDGE_MAX_UPLOAD_MB * 1024 * 1024,
     minSimilarity: env.KNOWLEDGE_MIN_SIMILARITY,
@@ -72,6 +82,7 @@ const assistant = createAssistantService({
   store: new PgAssistantStore(database),
   knowledge,
   usage: usage.gate,
+  incidents,
   logger,
   config: {
     fastModel: env.ANTHROPIC_MODEL_FAST,
@@ -105,6 +116,8 @@ const requests = createRequestService({ store: new PgRequestStore(database), log
 const app = createApp({
   env,
   logger,
+  incidents,
+  incidentService: createIncidentService({ store: new PgPlatformIncidentStore(database) }),
   readinessChecks: { database: () => database.ping() },
   tenancy: {
     verifier: createSupabaseJwtVerifier({ supabaseUrl: env.SUPABASE_URL }),

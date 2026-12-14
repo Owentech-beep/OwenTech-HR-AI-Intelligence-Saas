@@ -13,7 +13,9 @@
     "test": "vitest run",
     "test:integration": "node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts",
     "knowledge:spot-check": "tsx --env-file-if-exists=../../.env scripts/knowledge-spot-check.ts",
-    "ai:eval": "tsx --env-file-if-exists=../../.env scripts/ai-eval.ts"
+    "ai:eval": "tsx --env-file-if-exists=../../.env scripts/ai-eval.ts",
+    "n8n:mock": "tsx --env-file-if-exists=../../.env scripts/n8n-mock.ts",
+    "simulate:incident": "tsx --env-file-if-exists=../../.env scripts/simulate-incident.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

@@ -53,6 +53,8 @@ export interface UsageServiceDeps {
   logger: Logger;
   /** How long a company's feature switches are cached for the route middleware (default 30 s). */
   featureCacheMs?: number;
+  /** M8: whether the n8n webhook settings are in place (shown on the Platform page). */
+  alertsConfigured?: boolean;
   now?: () => Date;
 }
 
@@ -143,6 +145,7 @@ export function createUsageService({
   store,
   logger,
   featureCacheMs = 30_000,
+  alertsConfigured = false,
   now = () => new Date(),
 }: UsageServiceDeps) {
   const featureCache = new Map<string, { at: number; features: FeatureMap }>();
@@ -336,8 +339,15 @@ export function createUsageService({
     },
 
     async platformHealth(user: UserContext): Promise<PlatformHealthResponse> {
-      const h = await store.asPlatform(user, (s) => s.health());
-      return { jobs: { ...h, lastFinishedAt: h.lastFinishedAt?.toISOString() ?? null } };
+      const { alerts, ...jobs } = await store.asPlatform(user, (s) => s.health());
+      return {
+        jobs: { ...jobs, lastFinishedAt: jobs.lastFinishedAt?.toISOString() ?? null },
+        alerts: {
+          ...alerts,
+          configured: alertsConfigured,
+          lastSentAt: alerts.lastSentAt?.toISOString() ?? null,
+        },
+      };
     },
   };
 }
