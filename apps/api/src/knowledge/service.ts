@@ -16,6 +16,7 @@ import { AppError } from "../lib/app-error";
 import type { Logger } from "../lib/logger";
 import type { TenantContext } from "../tenancy/types";
 import type { UsageGate } from "../usage/service";
+import type { IncidentRecorder } from "../incidents/recorder";
 import { failureMessage } from "./ingestion/errors";
 import { StorageUnavailableError, type DocumentStorage } from "./storage";
 import {
@@ -48,6 +49,8 @@ export interface KnowledgeServiceDeps {
   embedder?: EmbeddingProvider;
   /** M7: the admin test search is a billable call (plan feature, monthly allowance, metering). */
   usage: UsageGate;
+  /** M8: storage failures alert OwenTech (3 in 10 minutes). */
+  incidents?: IncidentRecorder;
   now?: () => Date;
 }
 
@@ -119,8 +122,13 @@ export function createKnowledgeService({
   config,
   embedder = unconfiguredEmbeddingProvider,
   usage,
+  incidents,
   now = () => new Date(),
 }: KnowledgeServiceDeps) {
+  const storageDown = (requestId: string) => {
+    void incidents?.record("storage.unavailable", { correlationId: requestId });
+    return new AppError("SERVICE_UNAVAILABLE", "File storage is unavailable. Please try again shortly.");
+  };
   const minSimilarity = config.minSimilarity ?? 0.35;
   const tooLarge = () =>
     new AppError(
@@ -158,7 +166,7 @@ export function createKnowledgeService({
           }),
         )
         .catch((e: unknown) => logger.error({ requestId, err: e }, "could not mark the document failed"));
-      throw new AppError("SERVICE_UNAVAILABLE", "File storage is unavailable. Please try again shortly.");
+      throw storageDown(requestId);
     }
   }
 
@@ -352,7 +360,7 @@ export function createKnowledgeService({
         object = await storage.stat(current.storagePath);
       } catch (err) {
         logger.error({ requestId, err }, "could not check the uploaded object");
-        throw new AppError("SERVICE_UNAVAILABLE", "File storage is unavailable. Please try again shortly.");
+        throw storageDown(requestId);
       }
       if (!object || object.size === 0) {
         throw new AppError("CONFLICT", "The file hasn't been uploaded yet. Upload it, then try again.");

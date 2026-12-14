@@ -226,5 +226,15 @@ export const platformHealthResponseSchema = z.object({
     oldestQueuedSeconds: z.number().int().nonnegative().nullable(),
     lastFinishedAt: isoDateTime.nullable(),
   }),
+  /** M8 alert delivery. `configured` is false until the n8n webhook settings are in place. */
+  alerts: z.object({
+    configured: z.boolean(),
+    pending: z.number().int().nonnegative(),
+    retrying: z.number().int().nonnegative(),
+    deadLetter: z.number().int().nonnegative(),
+    oldestPendingSeconds: z.number().int().nonnegative().nullable(),
+    openIncidents: z.number().int().nonnegative(),
+    lastSentAt: isoDateTime.nullable(),
+  }),
 });
 export type PlatformHealthResponse = z.infer<typeof platformHealthResponseSchema>;

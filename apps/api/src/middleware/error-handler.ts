@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { ErrorCode, type ErrorEnvelope } from "@owentech/shared";
 import { AppError, statusFor } from "../lib/app-error";
 import type { Logger } from "../lib/logger";
+import { errorClass } from "../incidents/recorder";
 
 function envelope(code: ErrorCode, message: string, requestId: string): ErrorEnvelope {
   return { error: { code, message, requestId } };
@@ -40,6 +41,13 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
     }
 
     const status = statusFor(code);
+    if (code === ErrorCode.INTERNAL_ERROR) {
+      // M8: unexpected errors only (not 503s we chose to return). Counted; alerts after 5 in 5 minutes.
+      void req.incidents?.record("api.unhandled_error", {
+        detailCode: errorClass(err),
+        correlationId: requestId,
+      });
+    }
     if (status >= 500) {
       logger.error({ requestId, err }, "unhandled error");
     } else {

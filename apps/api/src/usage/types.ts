@@ -65,6 +65,15 @@ export interface JobHealthRecord {
   deadLast24h: number;
   oldestQueuedSeconds: number | null;
   lastFinishedAt: Date | null;
+  /** M8 alert delivery (notification_outbox) and open incidents. */
+  alerts: {
+    pending: number;
+    retrying: number;
+    deadLetter: number;
+    oldestPendingSeconds: number | null;
+    openIncidents: number;
+    lastSentAt: Date | null;
+  };
 }
 
 /** Tenant-scoped usage queries (app_api with the caller's company and user). */

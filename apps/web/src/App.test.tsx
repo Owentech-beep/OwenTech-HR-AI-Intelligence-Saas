@@ -97,6 +97,44 @@ const PLATFORM: PlatformUsageResponse = {
   totals: { companies: 1, seats: 12, units: "300", costZar: "650.00", monthlyFeesZar: "2999.00" },
 };
 
+const HEALTH = {
+  jobs: {
+    queued: 0,
+    running: 0,
+    failedLast24h: 0,
+    deadLast24h: 0,
+    oldestQueuedSeconds: null,
+    lastFinishedAt: null,
+  },
+  alerts: {
+    configured: false,
+    pending: 0,
+    retrying: 0,
+    deadLetter: 1,
+    oldestPendingSeconds: null,
+    openIncidents: 1,
+    lastSentAt: null,
+  },
+};
+
+const INCIDENT = {
+  id: "3f2a9c1b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+  company: null,
+  severity: "error",
+  service: "ai",
+  eventType: "ai.chat_provider_failed",
+  detailCode: "http_529",
+  summary: "The AI chat provider (Claude) is failing repeatedly: errors, rate limits or timeouts.",
+  correlationId: "req-1",
+  status: "dead_letter",
+  occurrenceCount: 12,
+  firstSeenAt: "2026-12-14T07:00:00.000Z",
+  lastSeenAt: "2026-12-14T07:50:00.000Z",
+  resolvedAt: null,
+  resolutionNote: null,
+  alert: { status: "dead_letter", attempts: 8, nextAttemptAt: null, error: "http_502" },
+};
+
 /** Fake API: answers by path, so each test only says what differs. */
 function stubApi(
   routes: {
@@ -317,17 +355,8 @@ describe("App", () => {
           ),
         extra: {
           "/platform/usage": () => jsonResponse(PLATFORM),
-          "/platform/health": () =>
-            jsonResponse({
-              jobs: {
-                queued: 0,
-                running: 0,
-                failedLast24h: 0,
-                deadLast24h: 0,
-                oldestQueuedSeconds: null,
-                lastFinishedAt: null,
-              },
-            }),
+          "/platform/health": () => jsonResponse(HEALTH),
+          "/platform/incidents?status=open": () => jsonResponse({ incidents: [INCIDENT] }),
         },
       });
       renderWithAuth(<App />, { path: "/platform" });
@@ -339,6 +368,50 @@ describe("App", () => {
       expect(within(table).getByText("21.7% · over guardrail")).toBeInTheDocument();
       fireEvent.click(within(table).getByRole("button", { name: "Manage" }));
       expect(await screen.findByRole("heading", { name: "Manage Acacia Logistics" })).toBeInTheDocument();
+    });
+
+    it("shows platform admins incidents, alert delivery and the resolve flow", async () => {
+      const fetchMock = stubApi({
+        me: () =>
+          Promise.resolve(
+            jsonResponse(meResponse([membership("A", { role: "hr_manager" })], { isPlatformAdmin: true })),
+          ),
+        extra: {
+          "/platform/usage": () => jsonResponse(PLATFORM),
+          "/platform/health": () => jsonResponse(HEALTH),
+          "/platform/incidents?status=open": () => jsonResponse({ incidents: [INCIDENT] }),
+          "/resolve": () => new Response(null, { status: 204 }),
+          "/retry-alert": () => new Response(null, { status: 204 }),
+        },
+      });
+      renderWithAuth(<App />, { path: "/platform" });
+      const card = (await screen.findByRole("heading", { name: "Incidents" })).closest("section")!;
+      expect(await within(card).findByText(/Claude\) is failing repeatedly/)).toBeInTheDocument();
+      // Severity in words (not colour alone), and the undelivered alert.
+      expect(within(card).getByText("Error")).toBeInTheDocument();
+      expect(within(card).getByText("Alert: Not delivered")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Alerts aren’t set up: they wait here until the n8n webhook settings are added (see n8n/README.md).",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText("1 alert couldn’t be delivered: see Incidents below.")).toBeInTheDocument();
+
+      fireEvent.click(within(card).getByRole("button", { name: "Send again" }));
+      expect(await within(card).findByText("The alert will be sent again.")).toBeInTheDocument();
+
+      fireEvent.click(within(card).getByRole("button", { name: "Resolve" }));
+      const submit = within(card).getByRole("button", { name: "Mark resolved" });
+      expect(submit).toBeDisabled(); // a note is required
+      fireEvent.change(within(card).getByLabelText(/What fixed it/), {
+        target: { value: "Anthropic outage ended" },
+      });
+      fireEvent.click(submit);
+      expect(await within(card).findByText("Incident resolved.")).toBeInTheDocument();
+      const call = (fetchMock.mock.calls as unknown as [RequestInfo | URL, RequestInit][]).find(([u]) =>
+        String(u).endsWith("/resolve"),
+      );
+      expect(JSON.parse(String(call![1].body))).toEqual({ note: "Anthropic outage ended" });
     });
   });
 });

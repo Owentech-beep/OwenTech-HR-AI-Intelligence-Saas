@@ -232,6 +232,7 @@ function platformScope(tx: Executor): PlatformUsageScope {
     async health(): Promise<JobHealthRecord> {
       const r = (await rows<{ h: unknown }>(tx, sql`select app.platform_health() as h`))[0];
       const h = json<Record<string, unknown>>(r?.h);
+      const a = (h.alerts ?? {}) as Record<string, unknown>;
       return {
         queued: num(h.queued),
         running: num(h.running),
@@ -239,6 +240,14 @@ function platformScope(tx: Executor): PlatformUsageScope {
         deadLast24h: num(h.deadLast24h),
         oldestQueuedSeconds: intOrNull(h.oldestQueuedSeconds),
         lastFinishedAt: h.lastFinishedAt ? new Date(String(h.lastFinishedAt)) : null,
+        alerts: {
+          pending: num(a.pending),
+          retrying: num(a.retrying),
+          deadLetter: num(a.deadLetter),
+          oldestPendingSeconds: intOrNull(a.oldestPendingSeconds),
+          openIncidents: num(a.openIncidents),
+          lastSentAt: a.lastSentAt ? new Date(String(a.lastSentAt)) : null,
+        },
       };
     },
   };

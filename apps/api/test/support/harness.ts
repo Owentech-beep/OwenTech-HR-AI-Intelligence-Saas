@@ -17,6 +17,8 @@ import { createRequestService } from "../../src/requests/service";
 import type { RequestStore } from "../../src/requests/types";
 import { createUsageService } from "../../src/usage/service";
 import { FakeUsageWorld } from "./fake-usage";
+import { FakeIncidentWorld } from "./fake-incidents";
+import { createIncidentService } from "../../src/incidents/service";
 
 export const TEST_ASSISTANT_CONFIG: AssistantConfig = {
   fastModel: "claude-haiku-5-5",
@@ -89,6 +91,8 @@ export async function buildTestApp(
     requests?: { store: RequestStore };
     /** M7: plans and usage (default: every company on Essential with nothing used). */
     usage?: FakeUsageWorld;
+    /** M8: captured incident reports and platform incidents (default: a fresh, empty world). */
+    incidents?: FakeIncidentWorld;
   } = {},
 ) {
   const keys = await createTestKeys();
@@ -103,12 +107,15 @@ export async function buildTestApp(
   });
   const usageWorld = opts.usage ?? new FakeUsageWorld();
   const usage = createUsageService({ store: usageWorld.store(), logger, featureCacheMs: 0 });
+  const incidentWorld = opts.incidents ?? new FakeIncidentWorld();
+  const incidents = incidentWorld.recorder();
   const knowledge = opts.knowledge
     ? createKnowledgeService({
         store: opts.knowledge.store,
         storage: opts.knowledge.storage,
         logger,
         usage: usage.gate,
+        incidents,
         config: {
           maxUploadBytes: opts.knowledge.maxUploadBytes ?? 10 * 1024 * 1024,
           minSimilarity: opts.knowledge.minSimilarity,
@@ -123,6 +130,7 @@ export async function buildTestApp(
           store: opts.assistant.store,
           knowledge,
           usage: usage.gate,
+          incidents,
           logger,
           config: { ...TEST_ASSISTANT_CONFIG, ...opts.assistant.config },
           ...(opts.assistant.provider ? { provider: opts.assistant.provider } : {}),
@@ -147,7 +155,9 @@ export async function buildTestApp(
     assistant,
     requests,
     usage,
+    incidents,
+    incidentService: createIncidentService({ store: incidentWorld.store() }),
   });
   const tokenFor = (user: { id: string; email: string }) => keys.sign({ sub: user.id, email: user.email });
-  return { app, mailer, keys, tokenFor, usage: usageWorld };
+  return { app, mailer, keys, tokenFor, usage: usageWorld, incidents: incidentWorld };
 }

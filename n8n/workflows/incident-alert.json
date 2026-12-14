@@ -1,0 +1,208 @@
+{
+  "name": "OwenTech incident alert",
+  "nodes": [
+    {
+      "id": "5d0c5a3e-1f2b-4c3d-9e4f-5a6b7c8d9e01",
+      "name": "Incident webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "8f3c2b1a-6d4e-4a7b-9c2d-1e0f5a6b7c8d",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "owentech-incident",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "5d0c5a3e-1f2b-4c3d-9e4f-5a6b7c8d9e02",
+      "name": "Verify and format",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0],
+      "parameters": {
+        "jsCode": "// OwenTech incident alert: verify, de-duplicate and format (M8, threat model T11/T12).\n// Needs on self-hosted n8n: NODE_FUNCTION_ALLOW_BUILTIN=crypto, and OWENTECH_WEBHOOK_SECRET in n8n's\n// environment (the same value as the app's N8N_WEBHOOK_SHARED_SECRET). See n8n/README.md.\nconst crypto = require('crypto');\nconst secret = $env.OWENTECH_WEBHOOK_SECRET;\nconst item = $input.first().json;\nconst headers = item.headers || {};\nconst timestamp = String(headers['x-owentech-timestamp'] || '');\nconst signature = String(headers['x-owentech-signature'] || '');\nconst delivery = String(headers['x-owentech-delivery'] || '');\nconst p = item.body || {};\n// The app signs compact JSON.stringify output, which re-serialises byte for byte.\nconst body = JSON.stringify(item.body);\nconst now = Math.floor(Date.now() / 1000);\n\nlet action = 'reject';\nlet reason = 'missing_headers';\nif (!secret || secret.length < 32) {\n  reason = 'secret_not_configured';\n} else if (timestamp && signature) {\n  if (!/^\\d{9,11}$/.test(timestamp)) reason = 'bad_timestamp';\n  else if (Math.abs(now - Number(timestamp)) > 300) reason = 'stale_timestamp';\n  else {\n    const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');\n    const a = Buffer.from(expected, 'utf8');\n    const b = Buffer.from(signature, 'utf8');\n    if (a.length === b.length && crypto.timingSafeEqual(a, b)) { action = 'send'; reason = ''; }\n    else reason = 'bad_signature';\n  }\n}\n\n// Skip deliveries already handled (a retry after a lost response). Kept for the last 500 deliveries.\nif (action === 'send') {\n  const memory = $getWorkflowStaticData('global');\n  const seen = Array.isArray(memory.deliveries) ? memory.deliveries : [];\n  if (delivery && seen.includes(delivery)) action = 'duplicate';\n  else { seen.push(delivery); memory.deliveries = seen.slice(-500); }\n}\n\nconst severity = String(p.severity || 'unknown').toUpperCase();\nconst subject = '[OwenTech HR Intelligence][' + severity + '][' + p.environment + '] ' + p.service +\n  ' incident ' + p.shortId;\nconst lines = [\n  p.summary,\n  '',\n  'Incident: ' + p.incidentId + (p.followUp ? ' (still happening)' : ''),\n  'Fingerprint: ' + p.fingerprint,\n  'Severity: ' + severity,\n  'Environment and service: ' + p.environment + ' / ' + p.service,\n  'Event: ' + p.eventType + (p.detailCode ? ' (' + p.detailCode + ')' : ''),\n  'Occurrences: ' + p.occurrenceCount,\n  'First seen: ' + p.firstSeenAt,\n  'Last seen: ' + p.lastSeenAt,\n];\nif (p.companyId) lines.push('Company ID: ' + p.companyId);\nif (p.correlationId) lines.push('Request ID: ' + p.correlationId);\nlines.push('', 'Open the Platform page: ' + p.dashboardUrl);\n\nreturn [{ json: {\n  action,\n  reason,\n  delivery,\n  subject: action === 'reject' ? '' : subject,\n  text: action === 'reject' ? '' : lines.join('\\n'),\n} }];\n"
+      }
+    },
+    {
+      "id": "5d0c5a3e-1f2b-4c3d-9e4f-5a6b7c8d9e03",
+      "name": "Signature valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "reject",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5d0c5a3e-1f2b-4c3d-9e4f-5a6b7c8d9e04",
+      "name": "Reject (401)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [720, -160],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\": false}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "5d0c5a3e-1f2b-4c3d-9e4f-5a6b7c8d9e05",
+      "name": "Already sent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 80],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "duplicate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5d0c5a3e-1f2b-4c3d-9e4f-5a6b7c8d9e06",
+      "name": "Email OwenTech",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [960, 160],
+      "parameters": {
+        "fromEmail": "={{ $env.OWENTECH_ALERT_FROM }}",
+        "toEmail": "={{ $env.OWENTECH_ALERT_EMAIL }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "5d0c5a3e-1f2b-4c3d-9e4f-5a6b7c8d9e07",
+      "name": "OK (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1200, 80],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\": true}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Incident webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify and format",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify and format": {
+      "main": [
+        [
+          {
+            "node": "Signature valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature valid?": {
+      "main": [
+        [
+          {
+            "node": "Reject (401)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already sent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already sent?": {
+      "main": [
+        [
+          {
+            "node": "OK (200)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email OwenTech",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email OwenTech": {
+      "main": [
+        [
+          {
+            "node": "OK (200)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

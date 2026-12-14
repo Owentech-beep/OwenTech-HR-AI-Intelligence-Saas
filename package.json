@@ -23,7 +23,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "knowledge:spot-check": "npm run knowledge:spot-check -w @owentech/api",
-    "ai:eval": "npm run ai:eval -w @owentech/api --"
+    "ai:eval": "npm run ai:eval -w @owentech/api --",
+    "n8n:mock": "npm run n8n:mock -w @owentech/api --",
+    "simulate:incident": "npm run simulate:incident -w @owentech/api --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

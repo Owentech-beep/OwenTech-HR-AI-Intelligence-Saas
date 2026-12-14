@@ -265,6 +265,39 @@ Plan: `docs/plans/m7-plans-usage.md`. Schemas: `packages/shared/src/usage.ts`. D
 - **Platform pages** are aggregate only: no conversations, documents, requests or member names. Every view and
   change is audited (`platform.usage_viewed`, `subscription.changed`, `usage_block.granted`/`.voided`).
 
+## Incidents and alerts (M8)
+
+Plan: `docs/plans/m8-incident-alerts.md`. Schemas: `packages/shared/src/incidents.ts`. Database: migration
+`0017`, policy `0007`. n8n setup: `n8n/README.md`.
+
+| Method & path                                        | Who                     | Purpose                                                       |
+| ---------------------------------------------------- | ----------------------- | ------------------------------------------------------------- |
+| `GET /platform/incidents?status=open\|resolved\|all` | OwenTech platform admin | Incidents (one row per problem) with their alert state        |
+| `POST /platform/incidents/:id/resolve`               | OwenTech platform admin | `{ note }` (1–300 characters, no ID numbers) → `204`, audited |
+| `POST /platform/incidents/:id/retry-alert`           | OwenTech platform admin | Re-send an undelivered alert → `204`, audited                 |
+
+`GET /platform/health` also returns `alerts`: whether alerts are configured, how many are waiting, how many
+weren't delivered, and the open incidents.
+
+**What's reported:** see the catalogue in plan §5 (table `incident_event_types`).
+
+- Unexpected 500s, Claude failures, dead-lettered jobs, failing documents, storage failures, undelivered
+  emails, a company over its AI allowance or the 20% cost guardrail, and repeated requests for another company.
+- Ordinary 404s, validation errors and single retries are not reported.
+
+**Rules:**
+
+- Code reports a problem with `app.record_incident(event_type, detail_code, correlation_id, company_id)`.
+  Severity and wording come from the catalogue, and the detail is a short code (`^[a-z0-9_.]{1,64}$`), never
+  text.
+- Repeats update one incident. An alert is queued at the type's threshold, in the same transaction, and at most
+  one follow-up per hour while the problem continues. A new occurrence after "resolved" opens a new incident.
+- The worker's notifier posts to `N8N_INCIDENT_WEBHOOK_URL` with `X-OwenTech-Timestamp`,
+  `X-OwenTech-Signature: sha256=<HMAC-SHA256(secret, timestamp + "." + body)>` and `X-OwenTech-Delivery`.
+  Receivers reject timestamps more than 5 minutes off.
+- Retries after 2, 4 … 128 minutes. After 8 attempts the alert is dead-lettered and shown on the Platform page.
+- No API or worker role can read the incident tables. Everything goes through the functions.
+
 ## Supabase setup (once per project)
 
 Required, in the Supabase dashboard:

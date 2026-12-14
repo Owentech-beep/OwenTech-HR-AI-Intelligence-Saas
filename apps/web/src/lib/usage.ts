@@ -16,6 +16,9 @@ import {
   type SetSubscriptionRequest,
   type UsageBlock,
   type UsageLevel,
+  platformIncidentsResponseSchema,
+  type IncidentListStatus,
+  type PlatformIncident,
 } from "@owentech/shared";
 import { apiGet, apiPost, apiPostNoContent, apiPutNoContent, type ApiRequestOptions } from "./api";
 
@@ -86,6 +89,28 @@ export function voidUsageBlock(
   );
 }
 
+// ── M8 incidents (platform admins) ──────────────────────────────────────────
+
+export async function fetchIncidents(
+  status: IncidentListStatus,
+  options: ApiRequestOptions,
+): Promise<PlatformIncident[]> {
+  const r = await apiGet(
+    `/platform/incidents?status=${status}`,
+    platformIncidentsResponseSchema,
+    platform(options),
+  );
+  return r.incidents;
+}
+
+export function resolveIncident(id: string, note: string, options: ApiRequestOptions): Promise<void> {
+  return apiPostNoContent(`/platform/incidents/${id}/resolve`, { note }, platform(options));
+}
+
+export function retryIncidentAlert(id: string, options: ApiRequestOptions): Promise<void> {
+  return apiPostNoContent(`/platform/incidents/${id}/retry-alert`, {}, platform(options));
+}
+
 // ── Display helpers ──────────────────────────────────────────────────────────
 
 const unitFormat = new Intl.NumberFormat("en-ZA", { maximumFractionDigits: 2 });
@@ -107,6 +132,18 @@ export function formatDay(iso: string): string {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Africa/Johannesburg",
+  }).format(new Date(iso));
+}
+
+/** "14 Dec 2026, 10:05" in South African time. */
+export function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-ZA", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
     timeZone: "Africa/Johannesburg",
   }).format(new Date(iso));
 }

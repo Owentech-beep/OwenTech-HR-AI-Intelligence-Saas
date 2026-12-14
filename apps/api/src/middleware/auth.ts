@@ -160,6 +160,8 @@ export function tenantContext(store: DataStore, logger: Logger, auditLimit?: Win
             logger.error({ requestId: req.requestId, err }, "failed to write tenant-mismatch audit event");
           }
           logger.warn({ requestId: req.requestId, source: result.claim.source }, "tenant mismatch rejected");
+          // M8: critical alert after 10 in 10 minutes (no company or user id in the alert).
+          void req.incidents?.record("security.tenant_mismatch", { correlationId: req.requestId });
           throw new AppError("TENANT_MISMATCH", "You do not have access to that company workspace.");
         }
         case "ok": {

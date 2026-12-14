@@ -1,4 +1,4 @@
-import { loadEnv, requireServerSecrets } from "./config/env";
+import { alertConfigProblem, alertsConfigured, loadEnv, requireServerSecrets } from "./config/env";
 import { createLogger } from "./lib/logger";
 import { createDatabase, loginRoleVerdict } from "./db/client";
 import { PgWorkerStore } from "./knowledge/pg-store";
@@ -6,6 +6,9 @@ import { createSupabaseDocumentStorage } from "./knowledge/storage";
 import { createWorker } from "./worker/runner";
 import { createVoyageEmbeddingProvider } from "./ai/voyage";
 import { createResendEmailSender, unconfiguredEmailSender } from "./notifications/email";
+import { createIncidentRecorder } from "./incidents/recorder";
+import { PgIncidentWriteStore, PgOutboxStore } from "./incidents/pg-store";
+import { createNotifier, type Notifier } from "./incidents/notifier";
 
 /**
  * Worker process entry point (ADR-007): `npm run dev:worker` / `npm run start:worker`.
@@ -18,6 +21,12 @@ const logger = createLogger(env.LOG_LEVEL, "worker");
 // fail every document. Refuse to start instead, with the variable's name (never its value).
 if (!env.VOYAGE_API_KEY) {
   logger.fatal("refusing to start: VOYAGE_API_KEY is not set (add it to your .env; see .env.example)");
+  process.exit(1);
+}
+// M8: staging/production must be able to deliver incident alerts (names only, never values).
+const alertProblem = alertConfigProblem(env);
+if (alertProblem && (env.NODE_ENV === "staging" || env.NODE_ENV === "production")) {
+  logger.fatal(`refusing to start: ${alertProblem} (see .env.example and n8n/README.md)`);
   process.exit(1);
 }
 const database = createDatabase(env.DATABASE_URL);
@@ -60,6 +69,7 @@ const worker = createWorker({
         : unconfiguredEmailSender,
     appUrl: env.APP_URL,
   },
+  incidents: createIncidentRecorder({ store: new PgIncidentWriteStore(database, "worker"), logger }),
   logger,
   config: {
     pollIntervalMs: env.WORKER_POLL_INTERVAL_MS,
@@ -75,6 +85,31 @@ const worker = createWorker({
 
 worker.start();
 logger.info({ workerId: worker.workerId }, "worker started");
+
+// M8 notifier: a second loop that delivers incident alerts to n8n. Without its settings (development only),
+// alerts wait in the outbox and are sent once the settings are added.
+let notifier: Notifier | null = null;
+if (alertsConfigured(env)) {
+  notifier = createNotifier({
+    store: new PgOutboxStore(database),
+    config: {
+      webhookUrl: env.N8N_INCIDENT_WEBHOOK_URL!,
+      secret: env.N8N_WEBHOOK_SHARED_SECRET!,
+      timeoutMs: env.NOTIFIER_TIMEOUT_MS,
+      pollIntervalMs: env.NOTIFIER_POLL_INTERVAL_MS,
+    },
+    environment: env.NODE_ENV,
+    appUrl: env.APP_URL,
+    logger,
+    workerId: `${worker.workerId}:notifier`,
+  });
+  notifier.start();
+  logger.info("incident notifier started");
+} else {
+  logger.warn(
+    `incident alerts are not sent: ${alertProblem ?? "settings missing"}. They wait in the outbox.`,
+  );
+}
 if (!env.EMAIL_PROVIDER_API_KEY || !env.EMAIL_FROM) {
   logger.warn("EMAIL_PROVIDER_API_KEY or EMAIL_FROM is not set: HR request emails are skipped");
 }
@@ -82,7 +117,7 @@ if (!env.EMAIL_PROVIDER_API_KEY || !env.EMAIL_FROM) {
 async function shutdown(signal: string) {
   logger.info({ signal }, "worker shutting down");
   setTimeout(() => process.exit(1), 30_000).unref();
-  await worker.stop();
+  await Promise.all([worker.stop(), notifier?.stop()]);
   await database.close();
   process.exit(0);
 }
