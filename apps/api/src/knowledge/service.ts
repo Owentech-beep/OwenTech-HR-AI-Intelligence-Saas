@@ -15,6 +15,7 @@ import { EmbeddingError, unconfiguredEmbeddingProvider, type EmbeddingProvider }
 import { AppError } from "../lib/app-error";
 import type { Logger } from "../lib/logger";
 import type { TenantContext } from "../tenancy/types";
+import type { UsageGate } from "../usage/service";
 import { failureMessage } from "./ingestion/errors";
 import { StorageUnavailableError, type DocumentStorage } from "./storage";
 import {
@@ -45,6 +46,8 @@ export interface KnowledgeServiceDeps {
   config: KnowledgeConfig;
   /** M4. Without one, search answers 503 (uploads and the rest keep working). */
   embedder?: EmbeddingProvider;
+  /** M7: the admin test search is a billable call (plan feature, monthly allowance, metering). */
+  usage: UsageGate;
   now?: () => Date;
 }
 
@@ -115,6 +118,7 @@ export function createKnowledgeService({
   logger,
   config,
   embedder = unconfiguredEmbeddingProvider,
+  usage,
   now = () => new Date(),
 }: KnowledgeServiceDeps) {
   const minSimilarity = config.minSimilarity ?? 0.35;
@@ -419,8 +423,24 @@ export function createKnowledgeService({
     retrieve,
     retrieveWithUsage,
 
-    async search(ctx: TenantContext, body: KnowledgeSearchRequest): Promise<KnowledgeSearchResponse> {
-      const hits = await retrieve(ctx, body.query, { category: body.category, limit: body.limit });
+    async search(
+      ctx: TenantContext,
+      body: KnowledgeSearchRequest,
+      requestId: string = randomUUID(),
+    ): Promise<KnowledgeSearchResponse> {
+      if (embedder === unconfiguredEmbeddingProvider) {
+        throw new AppError(
+          "SERVICE_UNAVAILABLE",
+          "Search is temporarily unavailable. Try again in a minute.",
+        );
+      }
+      // M7: refused (402) before the embedding call once the month's allowance is used up.
+      await usage.assertAiAvailable(ctx, "knowledge");
+      const { hits, embedding } = await retrieveWithUsage(ctx, body.query, {
+        category: body.category,
+        limit: body.limit,
+      });
+      await usage.recordSearch(ctx, embedding, requestId);
       return {
         threshold: minSimilarity,
         results: hits.map((h) => ({

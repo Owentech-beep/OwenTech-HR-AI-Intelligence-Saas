@@ -1,6 +1,7 @@
 import type { CompanyRole, Permission } from "@owentech/shared";
 import {
   BookOpenText,
+  Building2,
   ChartNoAxesColumn,
   Inbox,
   LayoutDashboard,
@@ -21,6 +22,8 @@ export interface NavItem {
   roles?: readonly CompanyRole[];
   /** Built in a later milestone: the page explains what is coming. */
   soon?: boolean;
+  /** Shown only to OwenTech platform admins (display only; the API checks platform_admins). */
+  platformOnly?: boolean;
 }
 
 export interface NavGroup {
@@ -36,22 +39,17 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Menu",
     items: [
       { to: "/", label: "Home", icon: LayoutDashboard },
-      { to: "/assistant", label: "HR assistant", icon: MessagesSquare, soon: true },
+      { to: "/assistant", label: "HR assistant", icon: MessagesSquare },
       { to: "/documents", label: "Documents", icon: BookOpenText, permission: "knowledge.read" },
-      { to: "/requests", label: "HR requests", icon: Inbox, soon: true },
-      {
-        to: "/usage",
-        label: "Usage",
-        icon: ChartNoAxesColumn,
-        roles: ["company_admin", "hr_manager"],
-        soon: true,
-      },
+      { to: "/requests", label: "HR requests", icon: Inbox },
+      { to: "/usage", label: "Usage", icon: ChartNoAxesColumn, permission: "usage.read" },
     ],
   },
   {
     id: "general",
     label: "General",
     items: [
+      { to: "/platform", label: "Platform", icon: Building2, platformOnly: true },
       { to: "/me", label: "My account", icon: UserRound },
       { to: "/help", label: "Help", icon: LifeBuoy },
     ],
@@ -59,6 +57,7 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 export function isVisible(item: NavItem, state: WorkspaceState): boolean {
+  if (item.platformOnly) return state.kind === "ready" && state.me.isPlatformAdmin;
   if (item.permission) return canShow(state, item.permission);
   if (item.roles) return state.kind === "ready" && !!state.active && item.roles.includes(state.active.role);
   return true;

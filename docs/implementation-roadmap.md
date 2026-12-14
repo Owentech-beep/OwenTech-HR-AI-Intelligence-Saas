@@ -48,7 +48,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** chunker unit tests, corrupt/encrypted/oversize file rejection, path-tampering, cross-tenant document access.
 - **Exit:** sample handbook ingests to `active`; failures show admin-readable reason.
 
-## M4 — Embeddings and tenant-filtered retrieval (in review — plan: `docs/plans/m4-embeddings-retrieval.md`)
+## M4 — Embeddings and tenant-filtered retrieval ✅ (done — merged 2026-12-13, PR #7; plan: `docs/plans/m4-embeddings-retrieval.md`)
 
 **Owner:** AI
 
@@ -61,7 +61,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
   0.35 (no answerable question refused). Weak matches above it (e.g. "company car" → remote-work passage) are left
   to M5's citation check and evals. Follow-up for M5 evals: section-aligned chunks should separate scores better.
 
-## M5 — AI assistant, citations, abstention, metering
+## M5 — AI assistant, citations, abstention, metering ✅ (done — merged 2026-12-13, PR #9)
 
 **Owner:** AI (backend), FE (chat UI)
 
@@ -74,7 +74,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** citation validation unit tests, provider timeout/429 handling, AI eval set v1 (subset of §8.5).
 - **Exit:** ≥80% eval questions cited-or-safely-abstained; zero invented citations.
 
-## M6 — HR requests and notifications
+## M6 — HR requests and notifications ✅ (done — merged 2026-12-13, PR #10; plan: `docs/plans/m6-hr-requests.md`)
 
 **Owner:** BE + FE
 
@@ -83,7 +83,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** RBAC (employee can't see others' requests), cross-tenant, status transitions.
 - **Exit:** E2E: unsupported question → request → HR resolves.
 
-## M7 — Plans, entitlements, usage and dashboards
+## M7 — Plans, entitlements, usage and dashboards (in progress on `feat/m7-plans-usage` — plan: `docs/plans/m7-plans-usage.md`)
 
 **Owner:** BE + FE
 

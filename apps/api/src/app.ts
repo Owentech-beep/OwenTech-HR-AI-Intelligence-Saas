@@ -16,6 +16,8 @@ import { assistantRouter } from "./routes/assistant";
 import type { AssistantService } from "./assistant/service";
 import { requestsRouter } from "./routes/requests";
 import type { RequestService } from "./requests/service";
+import { usageRouter } from "./routes/usage";
+import type { UsageService } from "./usage/service";
 
 export interface AppDeps {
   env: Pick<Env, "APP_URL" | "NODE_ENV">;
@@ -29,6 +31,8 @@ export interface AppDeps {
   assistant?: AssistantService;
   /** M6 HR request routes (need `tenancy`). */
   requests?: RequestService;
+  /** M7 plans, entitlements, usage and dashboards (need `tenancy`); also guards the other areas' plan features. */
+  usage?: UsageService;
   /** Public price list for the marketing site (GET /plans). */
   plans?: PlansStore;
   /** Overrides for the default rate limits (tests). The limits themselves are always on. */
@@ -46,6 +50,7 @@ export function createApp({
   knowledge,
   assistant,
   requests,
+  usage,
   plans,
   rateLimits,
   now,
@@ -84,6 +89,7 @@ export function createApp({
           tenancyStore: tenancy.store,
           service: knowledge,
           logger: tenancy.logger,
+          requireFeature: usage?.requireFeature("knowledge"),
         },
         limiters,
       ),
@@ -98,6 +104,7 @@ export function createApp({
           tenancyStore: tenancy.store,
           service: assistant,
           logger: tenancy.logger,
+          requireFeature: usage?.requireFeature("assistant"),
         },
         limiters,
       ),
@@ -112,7 +119,17 @@ export function createApp({
           tenancyStore: tenancy.store,
           service: requests,
           logger: tenancy.logger,
+          requireFeature: usage?.requireFeature("hr_requests"),
         },
+        limiters,
+      ),
+    );
+  }
+  if (tenancy && usage) {
+    app.use(
+      API_V1,
+      usageRouter(
+        { verifier: tenancy.verifier, tenancyStore: tenancy.store, service: usage, logger: tenancy.logger },
         limiters,
       ),
     );

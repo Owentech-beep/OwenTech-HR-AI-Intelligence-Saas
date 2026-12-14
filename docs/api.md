@@ -231,6 +231,40 @@ Plan: `docs/plans/m6-hr-requests.md`. Schemas: `packages/shared/src/requests.ts`
   finish as `cancelled / email_not_configured`.
 - Company admins can turn emails off with `PATCH /company { hrRequestEmails: false }`.
 
+## Plans, usage and dashboards (M7)
+
+Plan: `docs/plans/m7-plans-usage.md`. Schemas: `packages/shared/src/usage.ts`. Database: migration `0016`, policy
+`0006`.
+
+| Method & path                                                    | Who                     | Purpose                                                                     |
+| ---------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------- |
+| `GET /company/entitlements`                                      | any member              | `{ features, aiAvailable, level }`, for display only                        |
+| `GET /company/usage`                                             | admin, HR manager       | Plan, seats, units used against the allowance this month. Never rand cost   |
+| `GET /company/dashboard`                                         | admin, HR manager       | Totals and safe labels: active users, documents, requests, answers, changes |
+| `GET /platform/usage`                                            | OwenTech platform admin | Every company's plan, seats, units and estimated AI cost (totals only)      |
+| `GET /platform/health`                                           | OwenTech platform admin | Background job counts                                                       |
+| `PUT /platform/companies/:companyId/subscription`                | OwenTech platform admin | `{ planCode, planVersion, status, seatOverride, unitOverride }` → `204`     |
+| `GET /platform/companies/:companyId/usage-blocks`                | OwenTech platform admin | Paid usage blocks                                                           |
+| `POST /platform/companies/:companyId/usage-blocks`               | OwenTech platform admin | `{ blocks: 1–20, note? }` → `201 { block }` for the current month           |
+| `POST /platform/companies/:companyId/usage-blocks/:blockId/void` | OwenTech platform admin | Remove a block → `204`                                                      |
+
+**Rules:**
+
+- **Units:** a database trigger works out each usage event's units from its rand cost and the current unit rate
+  (`ai_unit_rates`). The client and the API never send units.
+- **Usage month:** the calendar month in South African time.
+- **Allowance:** the plan's monthly units (or the override), plus this month's active paid blocks. At 100%, the
+  assistant and the admin test search answer `402 AI_ALLOWANCE_EXHAUSTED` before any provider call. HR requests
+  keep working. Document embeddings are costed but don't count towards the customer's units.
+- **Warnings:** at 80% and 100%, company admins get one email each per month (`notify.email`, template
+  `usage_threshold`). Audit: `usage.threshold_reached`.
+- **Seats:** active members plus pending, unexpired invitations. Going over the plan's cap answers
+  `409 SEAT_LIMIT_REACHED`.
+- **Features:** a plan without a feature answers `403 FEATURE_NOT_IN_PLAN`. All MVP features are on every plan.
+- **New companies** start on an Essential trial (database trigger).
+- **Platform pages** are aggregate only: no conversations, documents, requests or member names. Every view and
+  change is audited (`platform.usage_viewed`, `subscription.changed`, `usage_block.granted`/`.voided`).
+
 ## Supabase setup (once per project)
 
 Required, in the Supabase dashboard:

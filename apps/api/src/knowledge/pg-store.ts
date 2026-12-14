@@ -6,6 +6,7 @@ import { prepareAuditEvent } from "../audit/audit";
 import { AppError } from "../lib/app-error";
 import { mapDbError } from "../tenancy/pg-store";
 import { toPgVector } from "../ai/embeddings";
+import { insertUsageEvent, selectActivePrices } from "../usage/sql";
 import type { TenantContext } from "../tenancy/types";
 import type {
   ChunkHit,
@@ -422,6 +423,14 @@ function workerScope(tx: Executor, companyId: string): WorkerScope {
         sql`select user_id, email from app.member_emails(array[${ids}]::uuid[])`,
       )) as unknown as { user_id: string; email: string }[];
       return found.map((r) => ({ userId: r.user_id, email: r.email }));
+    },
+
+    listActivePrices(provider) {
+      return selectActivePrices(tx, provider, new Date());
+    },
+
+    recordUsage(event) {
+      return insertUsageEvent(tx, companyId, null, event);
     },
   };
 }

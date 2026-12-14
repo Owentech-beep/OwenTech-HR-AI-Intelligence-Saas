@@ -13,12 +13,14 @@ import {
   INGEST_JOB_TYPE,
   type ClaimedJob,
   type EmbeddedChunk,
+  type WorkerScope,
   type WorkerStore,
 } from "../knowledge/types";
+import { costOf } from "../ai/pricing";
 import { EmbeddingError, type EmbeddingProvider } from "../ai/embeddings";
 import type { KnowledgeMimeType } from "@owentech/shared";
 import { EmailError, unconfiguredEmailSender, type EmailSender } from "../notifications/email";
-import { NOTIFY_EMAIL_JOB_TYPE, notifyPayloadSchema, renderEmail } from "../requests/notifications";
+import { NOTIFY_EMAIL_JOB_TYPE, emailJobPayloadSchema, renderEmail } from "../requests/notifications";
 
 /**
  * Background worker (ADR-007, Technical Spec §13). One job at a time per process:
@@ -127,6 +129,43 @@ export function createWorker(deps: WorkerDeps) {
     });
   }
 
+  /**
+   * M7: costs a document embedding for OwenTech's reports (it doesn't count toward the customer's allowance).
+   * Runs inside the job's success transaction, keyed by the job id, so a job is metered at most once.
+   */
+  async function meterDocumentEmbedding(
+    s: WorkerScope,
+    job: ClaimedJob,
+    embedded: { model: string; totalTokens: number },
+  ) {
+    const tokens = Math.max(0, Math.round(embedded.totalTokens));
+    if (tokens === 0) return;
+    const price = (await s.listActivePrices("voyage")).find((p) => p.modelId === embedded.model);
+    if (!price) {
+      logger.error(
+        { model: embedded.model },
+        "no price row for the embedding model: document embedding not metered",
+      );
+      return;
+    }
+    const cost = costOf(price, { inputTokens: tokens });
+    await s.recordUsage({
+      eventType: "document_embedding",
+      provider: "voyage",
+      modelId: embedded.model,
+      priceId: price.id,
+      inputTokens: tokens,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      costUsd: cost.usd,
+      costZar: cost.zar,
+      latencyMs: null,
+      outcome: "ok",
+      idempotencyKey: `doc-embed:${job.id}`,
+    });
+  }
+
   async function runIngest(job: ClaimedJob): Promise<JobOutcome> {
     const documentId = typeof job.payload.documentId === "string" ? job.payload.documentId : "";
     if (!UUID.test(documentId)) {
@@ -180,6 +219,7 @@ export function createWorker(deps: WorkerDeps) {
         }
         await s.deleteChunks(current.id); // a retried job never duplicates chunks
         await s.insertChunks(current.id, chunks, embedded.model);
+        await meterDocumentEmbedding(s, job, embedded);
         await s.updateDocument(current.id, {
           status: "active",
           sha256: result.sha256,
@@ -286,6 +326,7 @@ export function createWorker(deps: WorkerDeps) {
           pending.map((c, i) => ({ id: c.id, embedding: embedded.vectors[i]! })),
           embedded.model,
         );
+        await meterDocumentEmbedding(s, job, embedded);
         if (!(await s.finishJob(job.id, workerId, { status: "succeeded" }))) throw new LeaseLostError();
         await s.recordAudit({
           action: "document.embedded",
@@ -340,7 +381,7 @@ export function createWorker(deps: WorkerDeps) {
       store.asCompany(job.companyId, async (s) => {
         if (!(await s.finishJob(job.id, workerId, outcome))) throw new LeaseLostError();
       });
-    const parsed = notifyPayloadSchema.safeParse(job.payload);
+    const parsed = emailJobPayloadSchema.safeParse(job.payload);
     if (!parsed.success) {
       await finish({ status: "failed", errorCode: "invalid_payload" });
       return "failed";

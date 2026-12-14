@@ -22,6 +22,7 @@ const EXPECTED: Record<CompanyRole, Permission[]> = {
     "assistant.use",
     "requests.create",
     "requests.manage",
+    "usage.read",
   ],
   line_manager: ["company.read", "assistant.use", "requests.create"],
   employee: ["company.read", "assistant.use", "requests.create"],

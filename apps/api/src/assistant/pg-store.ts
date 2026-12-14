@@ -3,7 +3,7 @@ import type { Database, Executor } from "../db/client";
 import { withPublic, withTenant } from "../db/scoped";
 import { AppError } from "../lib/app-error";
 import { mapDbError } from "../tenancy/pg-store";
-import type { ModelPrice } from "../ai/pricing";
+import { insertUsageEvent, selectActivePrices } from "../usage/sql";
 import type { TenantContext } from "../tenancy/types";
 import type {
   AssistantScope,
@@ -341,46 +341,11 @@ function assistantScope(tx: Executor, ctx: TenantContext): AssistantScope {
     },
 
     async recordUsage(e) {
-      await tx.execute(sql`insert into public.usage_events
-          (company_id, user_id, event_type, provider, model_id, ai_model_price_id, input_tokens, output_tokens,
-           cache_read_tokens, cache_write_tokens, estimated_cost_usd, estimated_cost_zar, latency_ms, outcome,
-           idempotency_key)
-        values (${cid}, ${uid}, ${e.eventType}, ${e.provider}, ${e.modelId}, ${e.priceId}, ${e.inputTokens},
-                ${e.outputTokens}, ${e.cacheReadTokens}, ${e.cacheWriteTokens}, ${e.costUsd}::numeric,
-                ${e.costZar}::numeric, ${e.latencyMs}, ${e.outcome}, ${e.idempotencyKey})`);
+      await insertUsageEvent(tx, cid, uid, e);
     },
 
-    async listActivePrices(provider, at) {
-      const r = await rows<{
-        id: string;
-        provider: ModelPrice["provider"];
-        model_id: string;
-        input_usd_per_mtok: string;
-        output_usd_per_mtok: string;
-        cache_read_usd_per_mtok: string;
-        cache_write_usd_per_mtok: string;
-        usd_zar_rate: string;
-      }>(
-        tx,
-        sql`select distinct on (model_id) id, provider, model_id, input_usd_per_mtok::text as input_usd_per_mtok,
-                   output_usd_per_mtok::text as output_usd_per_mtok,
-                   cache_read_usd_per_mtok::text as cache_read_usd_per_mtok,
-                   cache_write_usd_per_mtok::text as cache_write_usd_per_mtok, usd_zar_rate::text as usd_zar_rate
-            from public.ai_model_prices
-            where provider = ${provider} and effective_from <= ${at.toISOString()}::timestamptz
-              and (effective_to is null or effective_to > ${at.toISOString()}::timestamptz)
-            order by model_id, effective_from desc`,
-      );
-      return r.map((x) => ({
-        id: x.id,
-        provider: x.provider,
-        modelId: x.model_id,
-        inputUsdPerMtok: x.input_usd_per_mtok,
-        outputUsdPerMtok: x.output_usd_per_mtok,
-        cacheReadUsdPerMtok: x.cache_read_usd_per_mtok,
-        cacheWriteUsdPerMtok: x.cache_write_usd_per_mtok,
-        usdZarRate: x.usd_zar_rate,
-      }));
+    listActivePrices(provider, at) {
+      return selectActivePrices(tx, provider, at);
     },
   };
 }

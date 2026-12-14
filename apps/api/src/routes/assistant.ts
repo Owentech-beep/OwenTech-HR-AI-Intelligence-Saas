@@ -26,6 +26,8 @@ export interface AssistantRouterDeps {
   tenancyStore: DataStore;
   service: AssistantService;
   logger: Logger;
+  /** M7: the plan must include this area's feature (checked after the tenant is resolved). */
+  requireFeature?: RequestHandler;
 }
 
 /**
@@ -36,7 +38,7 @@ export interface AssistantRouterDeps {
  * Mounted BEFORE the tenancy router and registers routes only, so other paths pass straight through.
  */
 export function assistantRouter(
-  { verifier, tenancyStore, service, logger }: AssistantRouterDeps,
+  { verifier, tenancyStore, service, logger, requireFeature }: AssistantRouterDeps,
   limits: RateLimiters,
 ): Router {
   const r = Router();
@@ -46,6 +48,7 @@ export function assistantRouter(
     resolveMemberships(tenancyStore),
     tenantContext(tenancyStore, logger, limits.mismatchAudits),
     blockSuspended,
+    ...(requireFeature ? [requireFeature] : []),
     requirePermission("assistant.use"),
   ];
 
@@ -82,7 +85,7 @@ export function assistantRouter(
     async (req, res) => {
       const id = pathId(req, "conversationId");
       const body = sendMessageRequestSchema.parse(req.body ?? {});
-      res.status(201).json(await service.sendMessage(requireTenant(req), id, body));
+      res.status(201).json(await service.sendMessage(requireTenant(req), id, body, req.requestId));
     },
   );
 

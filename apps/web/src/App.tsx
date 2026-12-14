@@ -12,9 +12,8 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { SignInPage } from "./pages/SignInPage";
 
 // Pages load on first visit, so the sign-in screen doesn't download the dashboard (and vice versa).
-const ComingSoonPage = lazy(() =>
-  import("./pages/ComingSoonPage").then((m) => ({ default: m.ComingSoonPage })),
-);
+const UsagePage = lazy(() => import("./pages/UsagePage").then((m) => ({ default: m.UsagePage })));
+const PlatformPage = lazy(() => import("./pages/PlatformPage").then((m) => ({ default: m.PlatformPage })));
 const AssistantPage = lazy(() => import("./pages/AssistantPage").then((m) => ({ default: m.AssistantPage })));
 const DocumentsPage = lazy(() => import("./pages/DocumentsPage").then((m) => ({ default: m.DocumentsPage })));
 const HelpPage = lazy(() => import("./pages/HelpPage").then((m) => ({ default: m.HelpPage })));
@@ -147,7 +146,15 @@ export function App() {
             path="usage"
             element={
               <Page>
-                <ComingSoonPage area="usage" />
+                <UsagePage />
+              </Page>
+            }
+          />
+          <Route
+            path="platform"
+            element={
+              <Page>
+                <PlatformPage />
               </Page>
             }
           />

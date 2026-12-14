@@ -16,6 +16,8 @@ import { PgAssistantStore, missingPriceRows } from "./assistant/pg-store";
 import { createAnthropicChatProvider } from "./ai/anthropic";
 import { createRequestService } from "./requests/service";
 import { PgRequestStore } from "./requests/pg-store";
+import { createUsageService } from "./usage/service";
+import { PgUsageStore } from "./usage/pg-store";
 
 const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL);
@@ -36,6 +38,9 @@ const service = createTenancyService({
   },
 });
 
+// M7: plan features, monthly AI allowance and seat checks; the assistant and the test search ask it first.
+const usage = createUsageService({ store: new PgUsageStore(database), logger });
+
 const knowledge = createKnowledgeService({
   store: new PgKnowledgeStore(database),
   storage: createSupabaseDocumentStorage({
@@ -44,6 +49,7 @@ const knowledge = createKnowledgeService({
     bucket: env.SUPABASE_STORAGE_BUCKET,
   }),
   logger,
+  usage: usage.gate,
   config: {
     maxUploadBytes: env.KNOWLEDGE_MAX_UPLOAD_MB * 1024 * 1024,
     minSimilarity: env.KNOWLEDGE_MIN_SIMILARITY,
@@ -65,6 +71,7 @@ if (!env.VOYAGE_API_KEY) logger.warn("VOYAGE_API_KEY is not set: knowledge searc
 const assistant = createAssistantService({
   store: new PgAssistantStore(database),
   knowledge,
+  usage: usage.gate,
   logger,
   config: {
     fastModel: env.ANTHROPIC_MODEL_FAST,
@@ -108,6 +115,7 @@ const app = createApp({
   knowledge,
   assistant,
   requests,
+  usage,
   plans: new PgPlansStore(database),
 });
 

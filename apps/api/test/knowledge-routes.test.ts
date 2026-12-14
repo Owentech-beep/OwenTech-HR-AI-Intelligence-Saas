@@ -280,6 +280,32 @@ describe("worker", () => {
     expect(await worker.tick()).toBeNull(); // queue empty
   });
 
+  it("M7: meters the document embedding once, for the company, with no user", async () => {
+    const id = await uploadAndIngest();
+    expect(await worker.tick()).toBe("activated");
+    const job = world.jobFor(id)!;
+    expect(world.usageEvents).toEqual([
+      expect.objectContaining({
+        companyId: coA.id,
+        eventType: "document_embedding",
+        provider: "voyage",
+        modelId: "fake-embed-1",
+        outputTokens: 0,
+        idempotencyKey: `doc-embed:${job.id}`,
+      }),
+    ]);
+    expect(world.usageEvents[0]!.inputTokens).toBeGreaterThan(0);
+    expect(world.usageEvents[0]!.costZar).toMatch(/^\d+\.\d{6}$/);
+  });
+
+  it("M7: still activates the document when the embedding model has no price row (logged, not metered)", async () => {
+    world.prices = world.prices.filter((p) => p.provider !== "voyage");
+    const id = await uploadAndIngest();
+    expect(await worker.tick()).toBe("activated");
+    expect(world.jobFor(id)?.status).toBe("succeeded");
+    expect(world.usageEvents).toHaveLength(0);
+  });
+
   it("fails a bad file with the admin-readable reason", async () => {
     const id = await uploadAndIngest("company_admin", Buffer.from("MZ not a pdf at all"));
     expect(await worker.tick()).toBe("failed");

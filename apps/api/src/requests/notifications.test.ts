@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { EmailError, createResendEmailSender } from "../notifications/email";
-import { notifyPayloadSchema, renderEmail, type NotifyPayload } from "./notifications";
+import {
+  emailJobPayloadSchema,
+  notifyPayloadSchema,
+  renderEmail,
+  type NotifyPayload,
+  type UsageNotifyPayload,
+} from "./notifications";
 
 const base: NotifyPayload = {
   template: "request_created",
@@ -46,6 +52,37 @@ describe("renderEmail", () => {
     expect(notifyPayloadSchema.safeParse({ ...base, recipients: ["someone@example.com"] }).success).toBe(
       false,
     );
+  });
+});
+
+describe("usage warning email (M7)", () => {
+  const usage: UsageNotifyPayload = {
+    template: "usage_threshold",
+    threshold: 80,
+    period: "2026-12",
+    recipients: ["6f7a8b9c-0d1e-4f6a-9b7c-8d9e0f1a2b3c"],
+  };
+
+  it("names the month and links to the usage page", () => {
+    const e = renderEmail(usage, "https://app.example/");
+    expect(e.subject).toBe("Your company has used 80% of its AI allowance for December 2026");
+    expect(e.text).toContain("pauses until 1 January 2027");
+    expect(e.text).toContain("https://app.example/usage");
+    expect(e.text).toContain("HR requests keep working");
+  });
+
+  it("says the assistant is paused at 100%", () => {
+    const e = renderEmail({ ...usage, threshold: 100, period: "2027-03" }, "x");
+    expect(e.subject).toBe("Your company's AI allowance for March 2027 is used up");
+    expect(e.text).toContain("paused until 1 April 2027");
+  });
+
+  it("accepts only the threshold, the month and recipients", () => {
+    expect(emailJobPayloadSchema.safeParse(usage).success).toBe(true);
+    expect(emailJobPayloadSchema.safeParse(base).success).toBe(true);
+    expect(emailJobPayloadSchema.safeParse({ ...usage, threshold: 50 }).success).toBe(false);
+    expect(emailJobPayloadSchema.safeParse({ ...usage, period: "2026-13" }).success).toBe(false);
+    expect(emailJobPayloadSchema.safeParse({ ...usage, costZar: "12.00" }).success).toBe(false);
   });
 });
 

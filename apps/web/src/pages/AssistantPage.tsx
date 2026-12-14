@@ -28,6 +28,7 @@ import {
   sendMessage,
   setConversationStatus,
 } from "../lib/assistant";
+import { fetchEntitlements } from "../lib/usage";
 
 /** Example questions on the empty state: generic HR topics, no company data. */
 export const EXAMPLE_QUESTIONS = [
@@ -97,6 +98,8 @@ export function AssistantPage() {
   const { getAccessToken } = useAuth();
 
   const [availability, setAvailability] = useState<"unknown" | "available" | "unavailable">("unknown");
+  // M7: the company's AI allowance for this month is used up (from /company/entitlements or a 402 reply).
+  const [allowanceUsedUp, setAllowanceUsedUp] = useState(false);
   const [filter, setFilter] = useState<ConversationStatus>("active");
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [listReload, setListReload] = useState(0);
@@ -123,6 +126,13 @@ export function AssistantPage() {
       .catch(() => {
         if (!ac.signal.aborted) setAvailability("unknown");
       });
+    // Display only: the server checks the allowance again before every answer.
+    getAccessToken()
+      .then((accessToken) => (accessToken ? fetchEntitlements({ accessToken, signal: ac.signal }) : null))
+      .then((e) => {
+        if (e && !ac.signal.aborted) setAllowanceUsedUp(e.level === "exhausted");
+      })
+      .catch(() => undefined);
     return () => ac.abort();
   }, [getAccessToken]);
 
@@ -224,6 +234,7 @@ export function AssistantPage() {
       );
       upsertListItem(r.conversation);
     } catch (err) {
+      if (err instanceof ApiError && err.code === ErrorCode.AI_ALLOWANCE_EXHAUSTED) setAllowanceUsedUp(true);
       setSendError({ conversationId: convId, content, clientMessageId, ...sendErrorCopy(err) });
     } finally {
       setPending(null);
@@ -291,7 +302,8 @@ export function AssistantPage() {
 
   const archived = current?.kind === "ready" && current.conversation.status === "archived";
   const replied = new Set(messages.filter((m) => m.role === "assistant").map((m) => m.replyToId));
-  const composerDisabled = !!pending || availability !== "available" || archived || current?.kind === "error";
+  const composerDisabled =
+    !!pending || availability !== "available" || allowanceUsedUp || archived || current?.kind === "error";
 
   return (
     <div className="space-y-4">
@@ -307,7 +319,15 @@ export function AssistantPage() {
         }
       />
 
-      {availability === "unavailable" ? (
+      {allowanceUsedUp ? (
+        <Notice tone="warning" title="This month’s AI allowance is used up" assertive={false}>
+          The assistant is paused until next month. Your HR team can still help.{" "}
+          <Link to="/requests/new" className="font-medium underline underline-offset-2">
+            Create an HR request
+          </Link>
+          . Your earlier conversations are still here.
+        </Notice>
+      ) : availability === "unavailable" ? (
         <Notice tone="info" title="The assistant isn’t available yet" assertive={false}>
           Your company’s HR assistant is still being set up. Please contact HR directly in the meantime. Your
           earlier conversations are still here.
@@ -501,7 +521,13 @@ export function AssistantPage() {
                 onSend={(q) => void ask(q)}
                 disabled={composerDisabled}
                 draft={draft}
-                placeholder={availability === "unavailable" ? "The assistant isn’t available yet" : undefined}
+                placeholder={
+                  allowanceUsedUp
+                    ? "Paused until next month: raise an HR request instead"
+                    : availability === "unavailable"
+                      ? "The assistant isn’t available yet"
+                      : undefined
+                }
               />
             )}
             <p className="px-2 text-center text-xs text-pretty text-muted-foreground">

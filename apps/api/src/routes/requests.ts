@@ -25,6 +25,8 @@ export interface RequestRouterDeps {
   tenancyStore: DataStore;
   service: RequestService;
   logger: Logger;
+  /** M7: the plan must include this area's feature (checked after the tenant is resolved). */
+  requireFeature?: RequestHandler;
 }
 
 /**
@@ -35,7 +37,7 @@ export interface RequestRouterDeps {
  * Mounted BEFORE the tenancy router and registers routes only, so other paths pass straight through.
  */
 export function requestsRouter(
-  { verifier, tenancyStore, service, logger }: RequestRouterDeps,
+  { verifier, tenancyStore, service, logger, requireFeature }: RequestRouterDeps,
   limits: RateLimiters,
 ): Router {
   const r = Router();
@@ -45,6 +47,7 @@ export function requestsRouter(
     resolveMemberships(tenancyStore),
     tenantContext(tenancyStore, logger, limits.mismatchAudits),
     blockSuspended,
+    ...(requireFeature ? [requireFeature] : []),
     requirePermission("requests.create"),
   ];
 

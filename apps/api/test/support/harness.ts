@@ -15,6 +15,8 @@ import type { AssistantStore } from "../../src/assistant/types";
 import type { ChatModelProvider } from "../../src/ai/chat-provider";
 import { createRequestService } from "../../src/requests/service";
 import type { RequestStore } from "../../src/requests/types";
+import { createUsageService } from "../../src/usage/service";
+import { FakeUsageWorld } from "./fake-usage";
 
 export const TEST_ASSISTANT_CONFIG: AssistantConfig = {
   fastModel: "claude-haiku-5-5",
@@ -85,6 +87,8 @@ export async function buildTestApp(
     };
     /** M6: mount the HR request routes. */
     requests?: { store: RequestStore };
+    /** M7: plans and usage (default: every company on Essential with nothing used). */
+    usage?: FakeUsageWorld;
   } = {},
 ) {
   const keys = await createTestKeys();
@@ -97,11 +101,14 @@ export async function buildTestApp(
     config: { inviteTtlHours: 168, inviteResendCooldownMinutes: 10 },
     now: opts.now,
   });
+  const usageWorld = opts.usage ?? new FakeUsageWorld();
+  const usage = createUsageService({ store: usageWorld.store(), logger, featureCacheMs: 0 });
   const knowledge = opts.knowledge
     ? createKnowledgeService({
         store: opts.knowledge.store,
         storage: opts.knowledge.storage,
         logger,
+        usage: usage.gate,
         config: {
           maxUploadBytes: opts.knowledge.maxUploadBytes ?? 10 * 1024 * 1024,
           minSimilarity: opts.knowledge.minSimilarity,
@@ -115,6 +122,7 @@ export async function buildTestApp(
       ? createAssistantService({
           store: opts.assistant.store,
           knowledge,
+          usage: usage.gate,
           logger,
           config: { ...TEST_ASSISTANT_CONFIG, ...opts.assistant.config },
           ...(opts.assistant.provider ? { provider: opts.assistant.provider } : {}),
@@ -138,7 +146,8 @@ export async function buildTestApp(
     knowledge,
     assistant,
     requests,
+    usage,
   });
   const tokenFor = (user: { id: string; email: string }) => keys.sign({ sub: user.id, email: user.email });
-  return { app, mailer, keys, tokenFor };
+  return { app, mailer, keys, tokenFor, usage: usageWorld };
 }
