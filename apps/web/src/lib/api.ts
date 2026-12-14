@@ -95,13 +95,31 @@ export function apiPatch<T>(
   return apiRequest("PATCH", path, schema, options, body);
 }
 
+/** PUT with a JSON body that expects an empty (204) success response. */
+export async function apiPutNoContent(
+  path: string,
+  body: unknown,
+  options: ApiRequestOptions,
+): Promise<void> {
+  await apiRequest("PUT", path, null, options, body);
+}
+
+/** POST that expects an empty (204) success response. */
+export async function apiPostNoContent(
+  path: string,
+  body: unknown,
+  options: ApiRequestOptions,
+): Promise<void> {
+  await apiRequest("POST", path, null, options, body);
+}
+
 /** Typed DELETE that expects an empty (204) success response. */
 export async function apiDelete(path: string, options: ApiRequestOptions): Promise<void> {
   await apiRequest("DELETE", path, null, options);
 }
 
 async function apiRequest<T>(
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   schema: ResponseSchema<T> | null,
   { accessToken, companyId = getSelectedCompanyId(), signal }: ApiRequestOptions,

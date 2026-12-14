@@ -17,6 +17,9 @@ import type {
 import type { TenantContext } from "../../src/tenancy/types";
 import type { AuditRow } from "./fake-store";
 import { cosine, words } from "./fake-embedder";
+import { TEST_PRICES } from "./fake-assistant";
+import type { ModelPrice } from "../../src/ai/pricing";
+import type { UsageEventInput } from "../../src/assistant/types";
 
 /**
  * In-memory knowledge store, worker store and storage for route/worker tests. Mirrors what matters for
@@ -71,6 +74,9 @@ function checkTransition(role: "api" | "worker", from: string, to: string | unde
 
 export class FakeKnowledgeWorld {
   state: State = { docs: [], chunks: [], jobs: [], audit: [] };
+  /** M7: price rows the worker meters document embeddings with, and what it recorded. */
+  prices: ModelPrice[] = [...TEST_PRICES];
+  usageEvents: (UsageEventInput & { companyId: string })[] = [];
   /** Companies whose jobs wait (stand-in for suspended companies in app.claim_next_job). */
   suspendedCompanies = new Set<string>();
   clock: () => Date = () => new Date();
@@ -388,6 +394,16 @@ export class FakeKnowledgeWorld {
           const email = this.activeMembers.get(companyId)?.get(userId);
           return email ? [{ userId, email }] : [];
         }),
+      // M7: document embeddings are metered (worker only, no user).
+      listActivePrices: async (provider) => this.prices.filter((p) => p.provider === provider),
+      recordUsage: async (e) => {
+        if (
+          this.usageEvents.some((u) => u.companyId === companyId && u.idempotencyKey === e.idempotencyKey)
+        ) {
+          throw Object.assign(new Error("db 23505"), { code: "23505" });
+        }
+        this.usageEvents.push({ ...e, companyId });
+      },
     };
   }
 

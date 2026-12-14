@@ -31,6 +31,7 @@ import {
 import { AppError } from "../lib/app-error";
 import type { Logger } from "../lib/logger";
 import type { KnowledgeService, QueryEmbeddingUsage } from "../knowledge/service";
+import type { UsageGate } from "../usage/service";
 import { saToday, snippetOf } from "../knowledge/service";
 import type { ChunkHit } from "../knowledge/types";
 import type { TenantContext } from "../tenancy/types";
@@ -47,15 +48,17 @@ import type {
 
 /**
  * The HR assistant (M5 plan §4.1). The answer pipeline, in order:
- *   1. (route) auth, tenant, `assistant.use`, rate limits, question validation;
+ *   1. (route) auth, tenant, `assistant.use`, plan feature, rate limits, question validation;
  *   2. idempotency on clientMessageId, one answer at a time per conversation;
+ *   2b. (M7) the plan's monthly AI allowance: used up → 402 before any provider call;
  *   3. tenant-filtered retrieval (M4), metered;
  *   4. no passage above the threshold → abstain without calling Claude;
  *   5. versioned prompt with passages wrapped as data, history capped;
  *   6. fast/quality routing (logged and stored);
  *   7. Claude call with structured output;
  *   8. citation validation: invented or missing citations become abstentions;
- *   9. persist messages, citations and usage in one transaction after the call (none held open during it).
+ *   9. persist messages, citations and usage in one transaction after the call (none held open during it);
+ *  10. (M7) check the 80%/100% usage warnings.
  * Questions, answers and document text are never logged.
  */
 export interface AssistantConfig {
@@ -75,6 +78,8 @@ export interface AssistantServiceDeps {
   knowledge: Pick<KnowledgeService, "retrieveWithUsage" | "embeddingModel">;
   /** Absent until ANTHROPIC_API_KEY is set: the assistant then reports itself unavailable (503). */
   provider?: ChatModelProvider;
+  /** M7: plan feature and monthly allowance checks, and the usage warnings. */
+  usage: UsageGate;
   logger: Logger;
   config: AssistantConfig;
   now?: () => Date;
@@ -224,6 +229,7 @@ export function createAssistantService({
   store,
   knowledge,
   provider,
+  usage,
   logger,
   config,
   now = () => new Date(),
@@ -276,15 +282,22 @@ export function createAssistantService({
   }
 
   /** Marks the question failed (retryable with the same clientMessageId) and keeps any metering. */
-  async function markFailed(ctx: TenantContext, userMessageId: string, usage: UsageEventInput[]) {
+  async function markFailed(
+    ctx: TenantContext,
+    userMessageId: string,
+    events: UsageEventInput[],
+    requestId: string,
+  ) {
     try {
       await store.asTenant(ctx, async (s) => {
         await s.setUserMessageStatus(userMessageId, "failed");
-        for (const e of usage) await s.recordUsage(e);
+        for (const e of events) await s.recordUsage(e);
       });
     } catch (err) {
       logger.error({ err }, "could not mark the question failed");
+      return;
     }
+    if (events.length > 0) await usage.afterUsage(ctx, requestId);
   }
 
   interface Interpreted {
@@ -363,6 +376,7 @@ export function createAssistantService({
     ctx: TenantContext,
     conversationId: string,
     body: SendMessageRequest,
+    requestId: string,
   ): Promise<SendMessageResponse> {
     const book = await loadPrices(ctx);
     assertPriced(book);
@@ -412,6 +426,14 @@ export function createAssistantService({
     const { question, recent } = claimed;
     const questionText = question.content;
 
+    // 1b. M7: nothing billable once the month's allowance is used up. The question stays retryable (failed).
+    try {
+      await usage.assertAiAvailable(ctx, "assistant");
+    } catch (err) {
+      await markFailed(ctx, question.id, [], requestId);
+      throw err;
+    }
+
     // History: earlier complete question/answer pairs (never this question).
     const replies = new Map(recent.filter((m) => m.role === "assistant").map((m) => [m.replyToId, m]));
     const pairs = recent
@@ -430,7 +452,7 @@ export function createAssistantService({
       hits = r.hits;
       embedEvent = embeddingUsageEvent(book, r.embedding);
     } catch (err) {
-      await markFailed(ctx, question.id, []);
+      await markFailed(ctx, question.id, [], requestId);
       throw err;
     }
 
@@ -473,7 +495,7 @@ export function createAssistantService({
           effort: quality ? config.effortQuality : config.effortFast,
         });
       } catch (err) {
-        await markFailed(ctx, question.id, [embedEvent]);
+        await markFailed(ctx, question.id, [embedEvent], requestId);
         if (err instanceof ChatProviderError) {
           logger.warn({ code: err.code, status: err.status, route: decision.route }, "assistant call failed");
           throw err.code === "not_configured" ? unavailable() : providerBusy();
@@ -533,6 +555,7 @@ export function createAssistantService({
       if (result) await s.recordUsage(chatUsageEvent(book, result, assistant.id, outcomeCode));
       return { assistant, userMessage: userMessage!, conversation: conversation! };
     });
+    await usage.afterUsage(ctx, requestId);
 
     logger.info(
       {
@@ -625,13 +648,14 @@ export function createAssistantService({
       ctx: TenantContext,
       conversationId: string,
       body: SendMessageRequest,
+      requestId: string = randomUUID(),
     ): Promise<SendMessageResponse> {
       if (!available()) throw unavailable();
       const key = `${ctx.companyId}:${ctx.userId}:${conversationId}`;
       if (inFlight.has(key)) throw busy();
       inFlight.add(key);
       try {
-        return await runPipeline(ctx, conversationId, body);
+        return await runPipeline(ctx, conversationId, body, requestId);
       } finally {
         inFlight.delete(key);
       }

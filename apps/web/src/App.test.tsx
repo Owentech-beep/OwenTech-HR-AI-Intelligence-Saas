@@ -1,6 +1,11 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
-import type { PublicPlansResponse } from "@owentech/shared";
+import type {
+  CompanyDashboardResponse,
+  CompanyUsageResponse,
+  PlatformUsageResponse,
+  PublicPlansResponse,
+} from "@owentech/shared";
 import { App } from "./App";
 import { fakeAuth, jsonResponse, meResponse, membership, renderWithAuth } from "./test/renderWithAuth";
 
@@ -32,10 +37,79 @@ const PLANS: PublicPlansResponse = {
   ],
 };
 
+const FEATURES = {
+  assistant: true,
+  knowledge: true,
+  hr_requests: true,
+  email_notifications: true,
+  usage_dashboard: true,
+};
+
+const USAGE: CompanyUsageResponse = {
+  periodStart: "2026-11-30T22:00:00.000Z",
+  periodEnd: "2026-12-31T22:00:00.000Z",
+  plan: { code: "essential", name: "Essential", version: 1, status: "draft", subscriptionStatus: "trial" },
+  seats: { cap: 50, members: 12, pendingInvites: 3 },
+  units: { allowance: 1000, blockUnits: 0, total: 1000, used: "850.1235", percent: 85, level: "warning" },
+  features: FEATURES,
+};
+
+const DASHBOARD: CompanyDashboardResponse = {
+  periodStart: "2026-11-30T22:00:00.000Z",
+  activeUsers: 9,
+  documentsByStatus: { active: 4, failed: 1 },
+  requestsByStatus: { open: 2, in_progress: 1, resolved: 5 },
+  requestsCreated: 8,
+  medianFirstResponseHours: 3.5,
+  answers: { answered: 40, abstained: 6 },
+  abstentionReasons: [{ reason: "not_in_documents", count: 4 }],
+  feedback: { helpful: 12, notHelpful: 2 },
+  unitsByDay: [
+    { day: "2026-12-01", units: "120.5" },
+    { day: "2026-12-03", units: "60" },
+  ],
+  recentChanges: [{ action: "document.activated", targetType: "document", at: "2026-12-02T08:00:00.000Z" }],
+};
+
+const PLATFORM: PlatformUsageResponse = {
+  periodStart: "2026-11-30T22:00:00.000Z",
+  companies: [
+    {
+      companyId: "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+      name: "Acacia Logistics",
+      slug: "acacia-logistics",
+      companyStatus: "active",
+      plan: {
+        code: "essential",
+        name: "Essential",
+        version: 1,
+        subscriptionStatus: "active",
+        monthlyFeeZar: "2999.00",
+      },
+      seats: { cap: 50, members: 12, pendingInvites: 0 },
+      units: { allowance: 1000, blockUnits: 0, total: 1000, used: "300", percent: 30, level: "ok" },
+      costZar: "650.00",
+      costPercentOfFee: 21.7,
+      overGuardrail: true,
+      hasOverrides: false,
+    },
+  ],
+  totals: { companies: 1, seats: 12, units: "300", costZar: "650.00", monthlyFeesZar: "2999.00" },
+};
+
 /** Fake API: answers by path, so each test only says what differs. */
-function stubApi(routes: { health?: () => Promise<Response>; me?: () => Promise<Response> } = {}) {
+function stubApi(
+  routes: {
+    health?: () => Promise<Response>;
+    me?: () => Promise<Response>;
+    extra?: Record<string, () => Response>;
+  } = {},
+) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
+    for (const [suffix, respond] of Object.entries(routes.extra ?? {})) {
+      if (url.endsWith(suffix)) return Promise.resolve(respond());
+    }
     if (url.endsWith("/health/live")) {
       return routes.health?.() ?? Promise.resolve(jsonResponse({ status: "ok" }));
     }
@@ -186,11 +260,85 @@ describe("App", () => {
       expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
     });
 
-    it("shows a coming-soon page for areas built in later milestones", async () => {
-      stubApi();
+    it("shows HR the month's allowance, seats and dashboard at /usage, without any rand cost", async () => {
+      stubApi({
+        extra: {
+          "/company/usage": () => jsonResponse(USAGE),
+          "/company/dashboard": () => jsonResponse(DASHBOARD),
+        },
+      });
       renderWithAuth(<App />, { path: "/usage" });
       expect(await screen.findByRole("heading", { level: 1, name: "Usage" })).toBeInTheDocument();
-      expect(screen.getByText("Coming soon")).toBeInTheDocument();
+      expect(screen.getByText(/Essential plan · Trial/)).toBeInTheDocument();
+      expect(
+        screen.getByText("Your company has used over 80% of this month’s AI allowance"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("of 50 · 3 invitations pending")).toBeInTheDocument();
+      expect(screen.getByText("Used (850,12)")).toBeInTheDocument(); // South African decimal comma
+      expect(await screen.findByText("Document ready to search")).toBeInTheDocument();
+      expect(screen.getByRole("list", { name: /AI units per day/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /1 Dec: 120,5 units/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
+      expect(screen.getByRole("table", { name: /AI units per day/ })).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/\bR\s?\d|ZAR|\b[Cc]ost/);
+      expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
+    });
+
+    it("warns admins and HR on the home page when the allowance is nearly used", async () => {
+      stubApi({
+        extra: {
+          "/company/entitlements": () =>
+            jsonResponse({ features: FEATURES, aiAvailable: true, level: "warning" }),
+        },
+      });
+      renderWithAuth(<App />, { path: "/" });
+      expect(
+        await screen.findByText("Your company has used over 80% of this month’s AI allowance"),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "See usage" })).toHaveAttribute("href", "/usage");
+    });
+
+    it("hides Usage and Platform from employees", async () => {
+      stubApi({
+        me: () => Promise.resolve(jsonResponse(meResponse([membership("A", { role: "employee" })]))),
+      });
+      renderWithAuth(<App />, { path: "/" });
+      const sidebar = await screen.findByRole("complementary", { name: "Sidebar" });
+      expect(await within(sidebar).findByRole("link", { name: "HR assistant" })).toBeInTheDocument();
+      expect(within(sidebar).queryByRole("link", { name: /Usage/ })).not.toBeInTheDocument();
+      expect(within(sidebar).queryByRole("link", { name: /Platform/ })).not.toBeInTheDocument();
+    });
+
+    it("shows OwenTech platform admins every company's totals and the cost guardrail", async () => {
+      stubApi({
+        me: () =>
+          Promise.resolve(
+            jsonResponse(meResponse([membership("A", { role: "hr_manager" })], { isPlatformAdmin: true })),
+          ),
+        extra: {
+          "/platform/usage": () => jsonResponse(PLATFORM),
+          "/platform/health": () =>
+            jsonResponse({
+              jobs: {
+                queued: 0,
+                running: 0,
+                failedLast24h: 0,
+                deadLast24h: 0,
+                oldestQueuedSeconds: null,
+                lastFinishedAt: null,
+              },
+            }),
+        },
+      });
+      renderWithAuth(<App />, { path: "/platform" });
+      const sidebar = await screen.findByRole("complementary", { name: "Sidebar" });
+      expect(within(sidebar).getByRole("link", { name: /Platform/ })).toHaveAttribute("href", "/platform");
+      expect(await screen.findByRole("heading", { level: 1, name: "Platform" })).toBeInTheDocument();
+      const table = screen.getByRole("table");
+      expect(within(table).getByRole("rowheader", { name: "Acacia Logistics" })).toBeInTheDocument();
+      expect(within(table).getByText("21.7% · over guardrail")).toBeInTheDocument();
+      fireEvent.click(within(table).getByRole("button", { name: "Manage" }));
+      expect(await screen.findByRole("heading", { name: "Manage Acacia Logistics" })).toBeInTheDocument();
     });
   });
 });

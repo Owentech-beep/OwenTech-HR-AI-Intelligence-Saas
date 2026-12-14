@@ -98,6 +98,13 @@ export function sendErrorCopy(err: unknown): { message: string; retry: boolean }
           message: "You’ve asked a lot of questions in a short time. Please wait a few minutes.",
           retry: true,
         };
+      case ErrorCode.AI_ALLOWANCE_EXHAUSTED:
+        return {
+          message: "This month’s AI allowance is used up. Your HR team can still help: raise an HR request.",
+          retry: false,
+        };
+      case ErrorCode.FEATURE_NOT_IN_PLAN:
+        return { message: "Your company’s plan doesn’t include the HR assistant.", retry: false };
       case ErrorCode.QUOTA_EXCEEDED:
         return {
           message: "Your company has reached its plan limit. Your company admin can help.",

@@ -6,8 +6,8 @@ export interface GaugeSegment {
   key: string;
   label: string;
   value: number;
-  /** "solid" uses the brand colour, "strong" the darker shade, "hatch" the striped pattern. */
-  look: "solid" | "strong" | "hatch";
+  /** "solid" uses the brand colour, "strong" the darker shade, "hatch" the striped pattern, "track" the empty ring. */
+  look: "solid" | "strong" | "hatch" | "track";
 }
 
 const D = "M32 120a98 98 0 0 1 196 0";
@@ -34,7 +34,12 @@ export function Gauge({
     len: lens[i] ?? 0,
     off: -lens.slice(0, i).reduce((a, b) => a + b, 0),
   }));
-  const stroke = { solid: "var(--fy-700)", strong: "var(--brand-strong)", hatch: `url(#${pid})` };
+  const stroke = {
+    solid: "var(--fy-700)",
+    strong: "var(--brand-strong)",
+    hatch: `url(#${pid})`,
+    track: "var(--muted)",
+  };
   return (
     <div className="relative mx-auto mt-3 grid w-full max-w-[290px] flex-1 place-items-end">
       <svg viewBox="0 0 260 142" className="h-auto w-full overflow-visible" aria-hidden="true">

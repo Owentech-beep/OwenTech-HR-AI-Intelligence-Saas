@@ -19,6 +19,12 @@ export const ErrorCode = {
   LAST_ADMIN: "LAST_ADMIN",
   /** M5: an answer is already being prepared in this conversation. */
   CONVERSATION_BUSY: "CONVERSATION_BUSY",
+  /** M7: the company's monthly AI allowance (plus any paid blocks) is used up. */
+  AI_ALLOWANCE_EXHAUSTED: "AI_ALLOWANCE_EXHAUSTED",
+  /** M7: inviting or adding someone would exceed the plan's seat cap. */
+  SEAT_LIMIT_REACHED: "SEAT_LIMIT_REACHED",
+  /** M7: the company's plan doesn't include this feature. */
+  FEATURE_NOT_IN_PLAN: "FEATURE_NOT_IN_PLAN",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
   INTERNAL_ERROR: "INTERNAL_ERROR",
 } as const;

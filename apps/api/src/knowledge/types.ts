@@ -1,3 +1,5 @@
+import type { ModelPrice } from "../ai/pricing";
+import type { UsageEventInput } from "../assistant/types";
 import type { DocumentCategory, DocumentStatus, KnowledgeMimeType } from "@owentech/shared";
 import type { AuditEventInput } from "../audit/audit";
 import type { TenantContext } from "../tenancy/types";
@@ -192,6 +194,10 @@ export interface WorkerScope {
    * only to send notify.email jobs; addresses are never logged or stored.
    */
   memberEmails(userIds: string[]): Promise<{ userId: string; email: string }[]>;
+  /** M7: Voyage price rows in effect now (newest version of each model). */
+  listActivePrices(provider: "voyage"): Promise<ModelPrice[]>;
+  /** M7: meters a document embedding (costed for OwenTech; doesn't count toward the customer's allowance). */
+  recordUsage(event: UsageEventInput): Promise<void>;
 }
 
 export interface WorkerStore {

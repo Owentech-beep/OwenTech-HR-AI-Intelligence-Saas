@@ -11,7 +11,9 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { cardVariants } from "../components/ui/motion";
 import { listDocuments } from "../lib/api";
+import type { UsageLevel } from "@owentech/shared";
 import { groupDocuments, summarise, type KnowledgeSummary } from "../lib/knowledge";
+import { LEVEL_COPY, fetchEntitlements } from "../lib/usage";
 import { ROLE_LABEL } from "../lib/roles";
 import { canShow, useWorkspace } from "../workspace/WorkspaceContext";
 
@@ -137,6 +139,34 @@ function KnowledgeOverview() {
   );
 }
 
+/** M7: admins and HR see a banner at 80% and 100% of the month's AI allowance. */
+function AllowanceBanner() {
+  const { getAccessToken } = useAuth();
+  const [level, setLevel] = useState<UsageLevel>("ok");
+  useEffect(() => {
+    const ac = new AbortController();
+    getAccessToken()
+      .then((accessToken) => (accessToken ? fetchEntitlements({ accessToken, signal: ac.signal }) : null))
+      .then((e) => {
+        if (e && !ac.signal.aborted) setLevel(e.level);
+      })
+      .catch(() => undefined); // a missing banner is fine; the Usage page shows the details
+    return () => ac.abort();
+  }, [getAccessToken]);
+  const copy = LEVEL_COPY[level];
+  if (!copy) return null;
+  return (
+    <div className="xl:col-span-12">
+      <Notice tone={level === "exhausted" ? "error" : "warning"} title={copy.title} assertive={false}>
+        {copy.body}{" "}
+        <Link to="/usage" className="font-medium underline underline-offset-2">
+          See usage
+        </Link>
+      </Notice>
+    </div>
+  );
+}
+
 /** Signed-in home: greeting, the two everyday actions, and (for admins/HR) the knowledge base at a glance. */
 export function HomePage() {
   const { state, reload } = useWorkspace();
@@ -198,6 +228,7 @@ export function HomePage() {
         </Notice>
       ) : (
         <div className="grid gap-3 sm:gap-4 xl:grid-cols-12">
+          {canShow(state, "usage.read") ? <AllowanceBanner /> : null}
           <motion.section
             variants={cardVariants}
             aria-labelledby="ask-heading"

@@ -36,6 +36,8 @@ export const PERMISSIONS = [
   // every request in the company (spec §6 "View/assign HR requests").
   "requests.create",
   "requests.manage",
+  // M7: the company usage dashboard (PRD §5.5: company admins and HR managers).
+  "usage.read",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -52,6 +54,7 @@ export const ROLE_PERMISSIONS: Record<CompanyRole, readonly Permission[]> = {
     "assistant.use",
     "requests.create",
     "requests.manage",
+    "usage.read",
   ],
   // "Limited/invite if configured" — the per-company setting is checked in canInviteRole().
   hr_manager: [
@@ -64,6 +67,7 @@ export const ROLE_PERMISSIONS: Record<CompanyRole, readonly Permission[]> = {
     "assistant.use",
     "requests.create",
     "requests.manage",
+    "usage.read",
   ],
   line_manager: ["company.read", "assistant.use", "requests.create"],
   employee: ["company.read", "assistant.use", "requests.create"],

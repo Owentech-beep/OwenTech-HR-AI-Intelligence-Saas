@@ -84,7 +84,7 @@ export interface FeedbackRecord {
 }
 
 export interface UsageEventInput {
-  eventType: "chat_completion" | "query_embedding";
+  eventType: "chat_completion" | "query_embedding" | "document_embedding";
   provider: "anthropic" | "voyage";
   modelId: string;
   priceId: string;
@@ -96,7 +96,9 @@ export interface UsageEventInput {
   costZar: string;
   latencyMs: number | null;
   outcome: string | null;
-  /** `chat:<assistant message id>` or `embed-query:<attempt id>`; unique per company. */
+  /**
+   * `chat:<assistant message id>`, `embed-query:<attempt id>` or `doc-embed:<job id>`; unique per company.
+   */
   idempotencyKey: string;
 }
 

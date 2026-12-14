@@ -28,6 +28,8 @@ export interface KnowledgeRouterDeps {
   tenancyStore: DataStore;
   service: KnowledgeService;
   logger: Logger;
+  /** M7: the plan must include this area's feature (checked after the tenant is resolved). */
+  requireFeature?: RequestHandler;
 }
 
 const emptyBodySchema = z.object({}).strict();
@@ -41,7 +43,7 @@ const emptyBodySchema = z.object({}).strict();
  * other paths pass straight through.
  */
 export function knowledgeRouter(
-  { verifier, tenancyStore, service, logger }: KnowledgeRouterDeps,
+  { verifier, tenancyStore, service, logger, requireFeature }: KnowledgeRouterDeps,
   limits: RateLimiters,
 ): Router {
   const r = Router();
@@ -51,6 +53,7 @@ export function knowledgeRouter(
     resolveMemberships(tenancyStore),
     tenantContext(tenancyStore, logger, limits.mismatchAudits),
     blockSuspended,
+    ...(requireFeature ? [requireFeature] : []),
   ];
   const read = [...tenant, requirePermission("knowledge.read")];
   const manage = [...tenant, requirePermission("knowledge.manage")];
@@ -92,7 +95,7 @@ export function knowledgeRouter(
   // M4: admin "Test search". Counts against a per-company limit (each search calls the embedding provider).
   r.post("/knowledge/search", ...read, limits.searches, async (req, res) => {
     const body = knowledgeSearchRequestSchema.parse(req.body ?? {});
-    res.json(await service.search(requireTenant(req), body));
+    res.json(await service.search(requireTenant(req), body, req.requestId));
   });
 
   r.post(`${base}/:documentId/versions`, ...manage, limits.uploads, async (req, res) => {

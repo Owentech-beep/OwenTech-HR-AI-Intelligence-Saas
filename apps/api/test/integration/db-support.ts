@@ -154,11 +154,7 @@ export async function seedTwoCompanies(conn: Conn) {
 
   await conn`insert into public.audit_events (company_id, actor_user_id, action) values
     (${coA.id}, ${aAdmin.id}, 'company.updated'), (${coB.id}, ${bAdmin.id}, 'company.updated')`;
-  const [plan] = await conn<
-    { id: string }[]
-  >`select id from public.plan_catalog where code = 'essential' and version = 1`;
-  await conn`insert into public.tenant_subscriptions (company_id, plan_catalog_id) values
-    (${coA.id}, ${plan!.id}), (${coB.id}, ${plan!.id})`;
+  // M7: each company already has its Essential trial subscription (migration 0016's companies trigger).
   await conn`insert into public.platform_admins (user_id) values (${platformOwner.id})`;
 
   return {

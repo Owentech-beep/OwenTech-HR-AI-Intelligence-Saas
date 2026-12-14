@@ -12,6 +12,7 @@ import type { EmbeddingProvider, EmbeddingResult } from "../../apps/api/src/ai/e
 import type { ChatModelProvider, ChatRequest, ChatResult } from "../../apps/api/src/ai/chat-provider";
 import { formatScaled, toScaled, type ModelPrice } from "../../apps/api/src/ai/pricing";
 import type { TenantContext } from "../../apps/api/src/tenancy/types";
+import type { UsageGate } from "../../apps/api/src/usage/service";
 import { FakeDocumentStorage, FakeKnowledgeWorld } from "../../apps/api/test/support/fake-knowledge";
 import { FakeAssistantWorld } from "../../apps/api/test/support/fake-assistant";
 import type { EvalCase } from "./v1/cases";
@@ -266,10 +267,17 @@ export async function runEval(
     opts.cases.flatMap((c) => c.turns.map((t, i) => retrievalTextFor(t, i > 0 ? c.turns[i - 1] : undefined))),
   );
 
+  // The eval measures answer quality only: plan limits and metering are tested in the API suite (M7).
+  const evalUsageGate: UsageGate = {
+    assertAiAvailable: async () => {},
+    recordSearch: async () => {},
+    afterUsage: async () => {},
+  };
   const knowledge = createKnowledgeService({
     store: knowledgeWorld.knowledgeStore(),
     storage: new FakeDocumentStorage(),
     logger: opts.logger,
+    usage: evalUsageGate,
     config: { maxUploadBytes: 10 * 1024 * 1024, minSimilarity: opts.minSimilarity },
     embedder,
     now: () => now,
@@ -277,6 +285,7 @@ export async function runEval(
   const assistant = createAssistantService({
     store: assistantWorld.store(),
     knowledge,
+    usage: evalUsageGate,
     provider: opts.provider,
     logger: opts.logger,
     config: opts.config,

@@ -70,11 +70,22 @@ const apiError = (status: number, code: string, message = "x") =>
 
 type Handler = (body: unknown) => Response | Promise<Response>;
 
+const ALL_FEATURES = {
+  assistant: true,
+  knowledge: true,
+  hr_requests: true,
+  email_notifications: true,
+  usage_dashboard: true,
+};
+const entitlements = (level: "ok" | "warning" | "exhausted") => () =>
+  jsonResponse({ features: ALL_FEATURES, aiAvailable: level !== "exhausted", level });
+
 /** Routes fetch calls by "METHOD path-suffix". Unknown calls fail the test loudly with a 404. */
 function stubApi(routes: Record<string, Handler | Handler[]> = {}) {
   const queues = new Map(Object.entries(routes).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]));
   const defaults: Record<string, Handler> = {
     "GET /assistant/status": () => jsonResponse({ available: true }),
+    "GET /company/entitlements": entitlements("ok"),
     "GET /conversations": () => jsonResponse({ conversations: [], nextCursor: null }),
   };
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -123,6 +134,30 @@ describe("AssistantPage", () => {
     stubApi({ "GET /assistant/status": () => jsonResponse({ available: false }) });
     renderPage();
     expect(await screen.findByText("The assistant isn’t available yet")).toBeInTheDocument();
+    expect(await questionBox()).toBeDisabled();
+  });
+
+  it("pauses the assistant and points to HR requests when the month's allowance is used up", async () => {
+    stubApi({ "GET /company/entitlements": entitlements("exhausted") });
+    renderPage();
+    expect(await screen.findByText("This month’s AI allowance is used up")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create an HR request" })).toHaveAttribute(
+      "href",
+      "/requests/new",
+    );
+    expect(await questionBox()).toBeDisabled();
+  });
+
+  it("switches to the paused state when the server says the allowance ran out mid-month", async () => {
+    stubApi({
+      "POST /conversations": () => jsonResponse({ conversation: conversation() }, 201),
+      [`POST /conversations/${CONV_ID}/messages`]: () => apiError(402, "AI_ALLOWANCE_EXHAUSTED"),
+    });
+    renderPage();
+    await ask("How many leave days do I get?");
+    expect(await screen.findByText(/raise an HR request\.$/)).toBeInTheDocument();
+    expect(screen.getByText("This month’s AI allowance is used up")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(await questionBox()).toBeDisabled();
   });
 

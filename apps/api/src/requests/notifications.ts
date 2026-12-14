@@ -38,13 +38,87 @@ export const notifyPayloadSchema = z
   .strict();
 export type NotifyPayload = z.infer<typeof notifyPayloadSchema>;
 
+/**
+ * M7: the 80%/100% AI usage warning, queued by app.usage_record_crossings() (migration 0016) for the company's
+ * admins. It carries the threshold and the month only.
+ */
+export const usageNotifyPayloadSchema = z
+  .object({
+    template: z.literal("usage_threshold"),
+    threshold: z.union([z.literal(80), z.literal(100)]),
+    /** The usage month, YYYY-MM (South African time). */
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    recipients: z.array(z.uuid()).min(1).max(50),
+  })
+  .strict();
+export type UsageNotifyPayload = z.infer<typeof usageNotifyPayloadSchema>;
+
+/** Everything a notify.email job may carry. */
+export const emailJobPayloadSchema = z.union([notifyPayloadSchema, usageNotifyPayloadSchema]);
+export type EmailJobPayload = z.infer<typeof emailJobPayloadSchema>;
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "2026-12" → { label: "December 2026", next: "1 January 2027" }. */
+function monthWords(period: string): { label: string; next: string } {
+  const [y, m] = period.split("-").map(Number) as [number, number];
+  const nextMonth = m === 12 ? 1 : m + 1;
+  const nextYear = m === 12 ? y + 1 : y;
+  return { label: `${MONTHS[m - 1]} ${y}`, next: `1 ${MONTHS[nextMonth - 1]} ${nextYear}` };
+}
+
+function renderUsageEmail(p: UsageNotifyPayload, appUrl: string): RenderedEmail {
+  const link = `${appUrl.replace(/\/+$/, "")}/usage`;
+  const { label, next } = monthWords(p.period);
+  const footer = [
+    "",
+    `See your usage in OwenTech HR: ${link}`,
+    "",
+    "You receive this because you are a company admin in your company's OwenTech HR workspace.",
+  ];
+  if (p.threshold === 80) {
+    return {
+      subject: `Your company has used 80% of its AI allowance for ${label}`,
+      text: [
+        `Your company has used 80% of its HR assistant allowance for ${label}.`,
+        `When it is used up, the assistant pauses until ${next}. HR requests keep working.`,
+        "To add extra units for this month, contact OwenTech.",
+        ...footer,
+      ].join("\n"),
+    };
+  }
+  return {
+    subject: `Your company's AI allowance for ${label} is used up`,
+    text: [
+      `Your company has used all of its HR assistant allowance for ${label}.`,
+      `The assistant is paused until ${next}, unless OwenTech adds extra units. HR requests keep working.`,
+      "To add extra units for this month, contact OwenTech.",
+      ...footer,
+    ].join("\n"),
+  };
+}
+
 export interface RenderedEmail {
   subject: string;
   text: string;
 }
 
 /** Plain-text email. Everything interpolated is a number, a fixed label or the app's own URL. */
-export function renderEmail(p: NotifyPayload, appUrl: string): RenderedEmail {
+export function renderEmail(p: EmailJobPayload, appUrl: string): RenderedEmail {
+  if (p.template === "usage_threshold") return renderUsageEmail(p, appUrl);
   const link = `${appUrl.replace(/\/+$/, "")}/requests/${p.requestId}`;
   const category = REQUEST_CATEGORY_LABELS[p.category];
   const status = REQUEST_STATUS_LABELS[p.status];
