@@ -137,10 +137,12 @@ describe.skipIf(!!reason)("M8 incidents and alert outbox on Postgres (dev databa
     const [alert] = await outboxFor(inc!.id);
     expect(alert).toMatchObject({ status: "pending", attempt_count: 0 });
 
-    for (let i = 0; i < 45; i++) await api.recordIncident("api.unhandled_error", "pg_42501", null, null);
+    // More repeats only raise the count. (Kept to 5: each call is several round trips to the remote dev
+    // database, and a long loop ran past the 2-minute test timeout on a slow connection.)
+    for (let i = 0; i < 5; i++) await api.recordIncident("api.unhandled_error", "pg_42501", null, null);
     expect(await incidentsFor("api.unhandled_error")).toHaveLength(1);
     expect(await outboxFor(inc!.id)).toHaveLength(1);
-    expect((await incidentsFor("api.unhandled_error"))[0]!.occurrence_count).toBe(50);
+    expect((await incidentsFor("api.unhandled_error"))[0]!.occurrence_count).toBe(10);
 
     // A different code is a different problem.
     await api.recordIncident("api.unhandled_error", "typeerror", null, null);
