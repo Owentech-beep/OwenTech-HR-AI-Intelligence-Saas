@@ -160,13 +160,18 @@ function AccountMenu() {
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label={`Account menu for ${name || "you"}`}
         onClick={() => setOpen((o) => !o)}
         className="fy-focus flex items-center gap-3 rounded-full py-0.5 pr-2 pl-0.5 text-left"
       >
         <Avatar name={name || "?"} size={44} />
-        <span className="hidden min-w-0 xl:grid">
-          <span className="max-w-[180px] truncate text-[15px] leading-tight font-medium">{name}</span>
+        {/* The button's name is its visible text (WCAG 2.5.3), with the purpose for screen readers in front.
+            Below xl the name and email aren't shown, but screen readers still hear them. */}
+        <span className="sr-only">Account menu for </span>
+        <span className="min-w-0 max-xl:sr-only xl:grid">
+          <span className="max-w-[180px] truncate text-[15px] leading-tight font-medium">
+            {name || "you"}
+          </span>
+          {email ? <span className="sr-only">, </span> : null}
           <span className="max-w-[180px] truncate text-[13px] text-muted-foreground">{email}</span>
         </span>
         <ChevronDown aria-hidden="true" className="hidden size-4 text-muted-foreground sm:block" />
@@ -251,22 +256,23 @@ function CompanyPill() {
     <Link
       to="/me"
       className="fy-focus flex min-w-0 items-center gap-2.5 rounded-full bg-card py-1.5 pr-4 pl-1.5 sm:h-12"
-      aria-label={
-        active
-          ? `Company: ${active.company.name}, ${ROLE_LABEL[active.role]}. Open your account`
-          : "No company selected. Open your account"
-      }
     >
-      <span className="grid size-8 flex-none place-items-center rounded-full bg-brand-soft text-[13px] font-semibold text-brand-text sm:size-9">
+      {/* Named by its visible text (WCAG 2.5.3): company, role, then where it goes. */}
+      <span
+        aria-hidden="true"
+        className="grid size-8 flex-none place-items-center rounded-full bg-brand-soft text-[13px] font-semibold text-brand-text sm:size-9"
+      >
         {active ? active.company.name.slice(0, 1).toUpperCase() : "?"}
       </span>
       <span className="grid min-w-0">
         <span className="truncate text-[14px] leading-tight font-semibold">
           {active ? active.company.name : "Choose a company"}
         </span>
-        <span className="hidden truncate text-[12px] text-muted-foreground sm:block">
+        <span className="sr-only">, </span>
+        <span className="truncate text-[12px] text-muted-foreground max-sm:sr-only sm:block">
           {active ? ROLE_LABEL[active.role] : "You belong to more than one"}
         </span>
+        <span className="sr-only">. Open your account</span>
       </span>
     </Link>
   );

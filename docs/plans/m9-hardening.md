@@ -177,3 +177,42 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
     assistant no longer counts as a page change (`pageTransitionKey`, with a unit test).
   - Result: 8/8 (setup, six journeys, clean-up) in 5.0 minutes against dev; afterwards 0 run rows and 0 stored
     files left in the E2E company.
+- **Step 5: accessibility and the web CSP.**
+  - **CSP:** `apps/web/src/securityHeaders.ts` is the one source of the web app's security headers: a
+    Content-Security-Policy allowing only the app's own files, our API and Supabase (no `unsafe-inline`, no
+    `unsafe-eval`, nothing may frame the app), plus `nosniff`, `X-Frame-Options: DENY`, a referrer policy and a
+    permissions policy. Outside localhost it requires https and adds `upgrade-insecure-requests`. `vite preview`
+    sends them; the host copies them in M10. Unit tests: `securityHeaders.test.ts` (6).
+  - **E2E now runs the built app** (`vite build` + `vite preview` under the CSP) instead of the dev server, so
+    the journeys prove the policy: every E2E test fails on any CSP violation (`tests/e2e/support/guards.ts`).
+    A test injects an inline script and checks it is blocked (T17).
+  - The CSP check found one thing on its first run: Vite inlines the smallest Fontsource subsets as `data:` fonts,
+    so `font-src` allows `data:` (a font can't run code).
+  - **Accessibility:** axe (WCAG 2.2 A/AA rules) in light and dark themes, failing on serious/critical findings:
+    seven screens inside the journeys (documents, accept invitation, cited answer, unanswered question, new request
+    from the chat, request as HR and as the employee, platform incidents) and eleven in `tests/e2e/screens.spec.ts`
+    (landing, pricing, sign-in, not found, home, empty assistant, requests, new request, usage, account, help).
+    Moderate/minor findings are attached to the Playwright report, not failed.
+  - **Keyboard:** sign-in fields reachable with visible focus (the form is not submitted: it would send a real
+    email); skip link first and into the page; account menu opens with Enter, closes with Escape and returns focus;
+    a question asked and an HR request created with the keyboard only.
+  - **Reduced motion:** browsing three pages with reduced motion shows no sliding or scaling, and a control run
+    without the setting does (so the check can see movement). It watches both inline transforms and the browser's
+    own animations (Motion runs its animations on the browser's own engine).
+  - **Fixes from the findings** (look otherwise unchanged):
+    - Light-theme text colours were below WCAG AA (4.5:1) on the page background, so `--muted-foreground`,
+      `--faint`, `--warning` and `--danger` are each a shade darker (the smallest change that passes; dark theme
+      unchanged, it already passed).
+    - The account menu and company buttons are now named by their visible text (WCAG 2.5.3 "label in name"), with
+      the purpose read out to screen readers; the name and role stay readable when they are hidden on small screens.
+    - The assistant's question box showed no keyboard focus; the box now gets an outline when the field has focus.
+  - E2E types now have their own `tests/e2e/tsconfig.json` (with the DOM types for code that runs in the page),
+    checked by `npm run typecheck`.
+  - **Found by the journeys on the slow dev database:** after HR changed a request's status, the menu jumped back
+    to the old value for several seconds until the page reloaded (the save itself took about 6 s). The request
+    page now shows the change the server confirmed straight away, then refreshes the rest.
+  - Result (2026-12-15): `npm run test:e2e` 16/16 (setup, six journeys, nine screen checks, clean-up) in 7.4
+    minutes; web unit tests 208/208. The earlier runs that failed are described above (fonts, contrast, button
+    names, and two faults in the new tests themselves).
+  - **Still flaky:** the web unit test "landing page with live pricing" failed once more in a full parallel run
+    and passed alone (19/19) and in the next full run (208/208), even with the 5 s wait. Not fixed yet.

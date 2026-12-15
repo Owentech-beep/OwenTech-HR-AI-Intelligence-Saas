@@ -22,9 +22,11 @@
   --muted: #f5f6f5;
   --card: #fdfdfc;
   --foreground: #131a15;
-  --muted-foreground: #646d67;
+  /* Light-theme text colours are the darkest shade that keeps the Fernly tone and still reaches WCAG AA
+     (4.5:1) on every surface, the page background included (M9 accessibility pass). */
+  --muted-foreground: #626b65;
   --border: #e3e7e4;
-  --faint: #6c756f;
+  --faint: #626a65;
   --hatch: #8d9a92;
   --brand-text: var(--fy-800);
   --brand-mark: var(--fy-700);
@@ -32,9 +34,9 @@
   --brand-line: var(--fy-950);
   --brand-soft: var(--fy-100);
   --mark-bg: #cdeedb;
-  --warning: #b06d0a;
+  --warning: #945c08;
   --warning-soft: #fdf3e2;
-  --danger: #c23b3b;
+  --danger: #bc3939;
   --danger-soft: #fdeceb;
   --info: #2f55c9;
   --info-soft: #e8eefd;

@@ -10,6 +10,7 @@ import {
   REQUEST_PRIORITY_LABELS,
   REQUEST_TEXT_MAX,
   type HrRequestDetail,
+  type HrRequestSummary,
   type RequestPerson,
 } from "@owentech/shared";
 import { useAuth } from "../auth/AuthContext";
@@ -80,13 +81,22 @@ export function RequestDetailPage() {
     return () => ac.abort();
   }, [getAccessToken, manage]);
 
-  async function run(action: (accessToken: string) => Promise<void>, fallback: string) {
+  async function run(action: (accessToken: string) => Promise<HrRequestSummary | void>, fallback: string) {
     setBusy(true);
     setActionError(null);
     try {
       const accessToken = await getAccessToken();
       if (!accessToken) throw new ApiError(401, ErrorCode.UNAUTHENTICATED, "No session", null);
-      await action(accessToken);
+      const updated = await action(accessToken);
+      // Show a change the server confirmed straight away, so a field doesn't jump back to its old value while
+      // the full refresh (comments, history) is on its way. Found by the E2E journey on the slow dev database.
+      if (updated) {
+        setLoad((prev) =>
+          prev.kind === "ready"
+            ? { ...prev, data: { ...prev.data, request: { ...prev.data.request, ...updated } } }
+            : prev,
+        );
+      }
       setReload((n) => n + 1);
     } catch (err) {
       setActionError(requestErrorCopy(err, fallback));
@@ -268,8 +278,7 @@ export function RequestDetailPage() {
                     disabled={busy}
                     onClick={() =>
                       void run(
-                        async (t) =>
-                          void (await updateRequest(requestId, { status: "closed" }, { accessToken: t })),
+                        async (t) => await updateRequest(requestId, { status: "closed" }, { accessToken: t }),
                         "We couldn’t withdraw the request.",
                       )
                     }
@@ -308,11 +317,11 @@ export function RequestDetailPage() {
                     const value = e.target.value;
                     void run(
                       async (t) =>
-                        void (await updateRequest(
+                        await updateRequest(
                           requestId,
                           { status: value as typeof r.status },
                           { accessToken: t },
-                        )),
+                        ),
                       "We couldn’t change the status.",
                     );
                   }}
@@ -337,11 +346,11 @@ export function RequestDetailPage() {
                     const value = e.target.value;
                     void run(
                       async (t) =>
-                        void (await updateRequest(
+                        await updateRequest(
                           requestId,
                           { assignedToUserId: value || null },
                           { accessToken: t },
-                        )),
+                        ),
                       "We couldn’t change who it’s assigned to.",
                     );
                   }}
@@ -369,11 +378,11 @@ export function RequestDetailPage() {
                     const value = e.target.value;
                     void run(
                       async (t) =>
-                        void (await updateRequest(
+                        await updateRequest(
                           requestId,
                           { priority: value as typeof r.priority },
                           { accessToken: t },
-                        )),
+                        ),
                       "We couldn’t change the priority.",
                     );
                   }}
@@ -397,11 +406,11 @@ export function RequestDetailPage() {
                     const value = e.target.value;
                     void run(
                       async (t) =>
-                        void (await updateRequest(
+                        await updateRequest(
                           requestId,
                           { category: value as typeof r.category },
                           { accessToken: t },
-                        )),
+                        ),
                       "We couldn’t change the category.",
                     );
                   }}
@@ -430,12 +439,12 @@ export function RequestDetailPage() {
                     const value = e.target.value;
                     void run(
                       async (t) =>
-                        void (await updateRequest(
+                        await updateRequest(
                           requestId,
                           // 17:00 that day, South African time.
                           { dueAt: value ? `${value}T17:00:00+02:00` : null },
                           { accessToken: t },
-                        )),
+                        ),
                       "We couldn’t change the due date.",
                     );
                   }}
