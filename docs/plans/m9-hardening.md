@@ -132,5 +132,17 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
     `deleted_at`, and a minimal `storage.buckets` lets migration 0012 create the private bucket.
   - Not tried locally: this machine has no Docker and its Postgres installs have no pgvector, and running the
     downloaded scanner locally was blocked by the session's safety checks. The first GitHub run is the proof.
+- **Step 3: conversation retention.**
+  - Migration `0018_conversation_retention.sql` (additive: one index, one function) and policy
+    `0008_m9_retention_grants.sql`: `app.purge_expired_conversations(months, batch)`, callable by `app_worker`
+    only. It deletes the oldest inactive conversations with their messages, citations and feedback, and writes
+    one audit row per company with counts only (`assistant.conversations_expired`).
+  - **Conversations linked to an HR request are kept** for as long as the request exists. The request points at
+    the conversation and at the escalated answer, and HR requests are out of scope (decision 3). HR never sees
+    the chat itself, so a later option is to detach the link and delete the chat; that needs a change to
+    `hr_requests` and Owen's decision.
+  - `usage_events` stay (billing history; no chat text or message link). Cited documents stay.
+  - Worker loop: first run 60 s after start, then daily, batches of 200, at most 50 batches per run. Logs counts
+    only. Setting `CONVERSATION_RETENTION_MONTHS` (1–120, default 12).
 - **Flaky web test fixed:** "landing page with live pricing" failed once under a full parallel run because
   Testing Library waits only 1 s for a lazily loaded page. The shared web test setup now waits up to 5 s.

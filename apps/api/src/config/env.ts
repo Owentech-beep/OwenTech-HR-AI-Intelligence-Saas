@@ -86,6 +86,9 @@ const envSchema = z.object({
   N8N_WEBHOOK_SHARED_SECRET: z.preprocess(blankAsUnset, z.string().min(32).max(512).optional()),
   NOTIFIER_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(60_000).default(5_000),
   NOTIFIER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(10_000),
+  // M9 retention (Owen, 2026-12-15): conversations with no activity for this many months are deleted by the
+  // worker, except those linked to an HR request.
+  CONVERSATION_RETENTION_MONTHS: z.coerce.number().int().min(1).max(120).default(12),
 });
 
 export type Env = z.infer<typeof envSchema>;

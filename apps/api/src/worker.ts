@@ -9,6 +9,8 @@ import { createResendEmailSender, unconfiguredEmailSender } from "./notification
 import { createIncidentRecorder } from "./incidents/recorder";
 import { PgIncidentWriteStore, PgOutboxStore } from "./incidents/pg-store";
 import { createNotifier, type Notifier } from "./incidents/notifier";
+import { createRetentionJob } from "./retention/retention";
+import { PgRetentionStore } from "./retention/pg-store";
 
 /**
  * Worker process entry point (ADR-007): `npm run dev:worker` / `npm run start:worker`.
@@ -110,6 +112,15 @@ if (alertsConfigured(env)) {
     `incident alerts are not sent: ${alertProblem ?? "settings missing"}. They wait in the outbox.`,
   );
 }
+// M9 retention: once shortly after start, then daily. Conversations linked to an HR request are kept.
+const retention = createRetentionJob({
+  store: new PgRetentionStore(database),
+  config: { retentionMonths: env.CONVERSATION_RETENTION_MONTHS },
+  logger,
+});
+retention.start();
+logger.info({ retentionMonths: env.CONVERSATION_RETENTION_MONTHS }, "conversation retention scheduled");
+
 if (!env.EMAIL_PROVIDER_API_KEY || !env.EMAIL_FROM) {
   logger.warn("EMAIL_PROVIDER_API_KEY or EMAIL_FROM is not set: HR request emails are skipped");
 }
@@ -117,7 +128,7 @@ if (!env.EMAIL_PROVIDER_API_KEY || !env.EMAIL_FROM) {
 async function shutdown(signal: string) {
   logger.info({ signal }, "worker shutting down");
   setTimeout(() => process.exit(1), 30_000).unref();
-  await Promise.all([worker.stop(), notifier?.stop()]);
+  await Promise.all([worker.stop(), notifier?.stop(), retention.stop()]);
   await database.close();
   process.exit(0);
 }
