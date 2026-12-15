@@ -110,7 +110,7 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
   - The test harness can now take the real `PgUsageStore` (`usageStore` option).
   - The database run adds a rolled-back price row for the fake embedder: the assistant rightly refuses to call
     an unpriced model.
-- **Step 2 (written 2026-12-15, proven only once CI runs on GitHub): CI database job and secret scan.**
+- **Step 2 done (2026-12-15, PR #14 run 49528730077): CI database job and secret scan, all three CI jobs green.**
   - New CI job `database`: a throwaway Postgres 17 + pgvector 0.8 container (the dev project's versions),
     `database/ci/supabase-stand-in.sql`, all migrations (applied twice, to prove re-running changes nothing),
     then `npm run test:integration` (database and tenant-isolation tests). Never touches Supabase.
@@ -125,6 +125,11 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
   - In CI, a missing database URL now fails the run instead of quietly skipping every database test.
   - New CI job `secret-scan`: gitleaks v8.30.1 (release checksum verified) over the whole git history, with
     findings redacted. `.gitleaks.toml` allowlists the two sanitiser test files that hold fake keys on purpose.
+  - Result: 24 migration files applied, the second run applied 0, and 149/149 database and isolation tests
+    passed (none skipped) in 16 s, against about 6 minutes on the remote dev database.
+  - Third fix on the way: the stand-in's `extensions` schema is now owned by `postgres` as on Supabase (policy
+    0003's grant to app_api/app_worker only works when the grantor owns the schema), `auth.users` has
+    `deleted_at`, and a minimal `storage.buckets` lets migration 0012 create the private bucket.
   - Not tried locally: this machine has no Docker and its Postgres installs have no pgvector, and running the
     downloaded scanner locally was blocked by the session's safety checks. The first GitHub run is the proof.
 - **Flaky web test fixed:** "landing page with live pricing" failed once under a full parallel run because
