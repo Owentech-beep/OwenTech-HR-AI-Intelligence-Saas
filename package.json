@@ -25,10 +25,13 @@
     "knowledge:spot-check": "npm run knowledge:spot-check -w @owentech/api",
     "ai:eval": "npm run ai:eval -w @owentech/api --",
     "n8n:mock": "npm run n8n:mock -w @owentech/api --",
-    "simulate:incident": "npm run simulate:incident -w @owentech/api --"
+    "simulate:incident": "npm run simulate:incident -w @owentech/api --",
+    "test:e2e": "playwright test -c tests/e2e"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "concurrently": "^10.1.0",
     "eslint": "^10.16.0",

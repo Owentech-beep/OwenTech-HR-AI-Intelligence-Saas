@@ -8,6 +8,7 @@
     "test",
     "../../tests/tenant-isolation",
     "../../tests/ai-evals",
+    "../../tests/e2e",
     "scripts",
     "tsup.config.ts",
     "vitest.config.ts",
