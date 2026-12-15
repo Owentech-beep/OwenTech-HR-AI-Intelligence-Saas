@@ -109,6 +109,31 @@ describe("PDF ingestion", () => {
     const buf = await makePdf(pages);
     expect(await failureOf(processDocument(buf, PDF, { ...limits, maxChunks: 1 }))).toBe("too_many_chunks");
   });
+
+  describe("worker timeout (security review L2)", () => {
+    const longPdf = () =>
+      makePdf(
+        Array.from({ length: 150 }, (_, i) => [`Page ${i + 1}`, ...wrap(policySentences(6, `topic ${i}`))]),
+      );
+
+    it("doesn't start parsing once the timeout has fired", async () => {
+      const ac = new AbortController();
+      ac.abort();
+      expect(await failureOf(processDocument(await longPdf(), PDF, { ...limits, signal: ac.signal }))).toBe(
+        "timeout",
+      );
+    });
+
+    it("stops parsing when the timeout fires mid-document (control: the same file parses without it)", async () => {
+      const buf = await longPdf();
+      expect((await processDocument(buf, PDF, limits)).pageCount).toBe(150);
+
+      const ac = new AbortController();
+      const parsing = processDocument(buf, PDF, { ...limits, signal: ac.signal });
+      setImmediate(() => ac.abort());
+      expect(await failureOf(parsing)).toBe("timeout");
+    });
+  });
 });
 
 describe("file signature checks", () => {
