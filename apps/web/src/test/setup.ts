@@ -1,6 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
+
+// Lazily loaded pages can take over a second to import when the whole suite runs in parallel (the default
+// findBy* wait is 1 s, which made "landing page with live pricing" flaky under load). Tests still finish
+// as soon as the element appears; this only raises the ceiling.
+configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {
   cleanup();

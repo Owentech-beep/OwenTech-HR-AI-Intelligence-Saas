@@ -17,6 +17,7 @@ import { createRequestService } from "../../src/requests/service";
 import type { RequestStore } from "../../src/requests/types";
 import { createUsageService } from "../../src/usage/service";
 import { FakeUsageWorld } from "./fake-usage";
+import type { UsageStore } from "../../src/usage/types";
 import { FakeIncidentWorld } from "./fake-incidents";
 import { createIncidentService } from "../../src/incidents/service";
 
@@ -91,6 +92,8 @@ export async function buildTestApp(
     requests?: { store: RequestStore };
     /** M7: plans and usage (default: every company on Essential with nothing used). */
     usage?: FakeUsageWorld;
+    /** M9: use this usage store (e.g. PgUsageStore) instead of the fake world's. */
+    usageStore?: UsageStore;
     /** M8: captured incident reports and platform incidents (default: a fresh, empty world). */
     incidents?: FakeIncidentWorld;
   } = {},
@@ -106,7 +109,11 @@ export async function buildTestApp(
     now: opts.now,
   });
   const usageWorld = opts.usage ?? new FakeUsageWorld();
-  const usage = createUsageService({ store: usageWorld.store(), logger, featureCacheMs: 0 });
+  const usage = createUsageService({
+    store: opts.usageStore ?? usageWorld.store(),
+    logger,
+    featureCacheMs: 0,
+  });
   const incidentWorld = opts.incidents ?? new FakeIncidentWorld();
   const incidents = incidentWorld.recorder();
   const knowledge = opts.knowledge

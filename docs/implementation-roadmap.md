@@ -83,7 +83,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** RBAC (employee can't see others' requests), cross-tenant, status transitions.
 - **Exit:** E2E: unsupported question → request → HR resolves.
 
-## M7 — Plans, entitlements, usage and dashboards (in progress on `feat/m7-plans-usage` — plan: `docs/plans/m7-plans-usage.md`)
+## M7 — Plans, entitlements, usage and dashboards ✅ (done — merged 2026-12-14, PR #11; plan: `docs/plans/m7-plans-usage.md`)
 
 **Owner:** BE + FE
 
@@ -93,7 +93,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** quota enforcement, unit conversion, idempotent metering, platform-only endpoints.
 - **Exit:** a tenant at 100% cannot trigger billable calls.
 
-## M8 — Incident outbox and n8n alerts (in progress on `feat/m8-incident-alerts` — plan: `docs/plans/m8-incident-alerts.md`)
+## M8 — Incident outbox and n8n alerts ✅ (done — merged 2026-12-14, PRs #12–#13; plan: `docs/plans/m8-incident-alerts.md`; the staging email check moves to M10)
 
 **Owner:** BE
 
@@ -103,7 +103,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - **Tests:** payload sanitiser (no chat/doc text, tokens, stack traces), retry/dead-letter transitions, signature verification.
 - **Exit:** `/simulate-incident` in staging delivers email or shows dead-letter.
 
-## M9 — Hardening: security, AI evals, E2E
+## M9 — Hardening: security, AI evals, E2E (in progress on `feat/m9-hardening` — plan: `docs/plans/m9-hardening.md`)
 
 **Owner:** SEC + Lead
 
