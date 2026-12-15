@@ -144,5 +144,7 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
   - `usage_events` stay (billing history; no chat text or message link). Cited documents stay.
   - Worker loop: first run 60 s after start, then daily, batches of 200, at most 50 batches per run. Logs counts
     only. Setting `CONVERSATION_RETENTION_MONTHS` (1–120, default 12).
+  - Result: CI 155/155 database tests (run 49530675283). Applied to the dev database on 2026-12-15 (`0018` and
+    policy `0008`); the retention test then passed 6/6 against dev, rolled back.
 - **Flaky web test fixed:** "landing page with live pricing" failed once under a full parallel run because
   Testing Library waits only 1 s for a lazily loaded page. The shared web test setup now waits up to 5 s.
