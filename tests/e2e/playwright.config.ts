@@ -6,8 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 /**
  * M9 end-to-end journeys (Technical Spec §16), run locally against the DEV project: `npm run test:e2e`.
- * Starts its own API + worker (apps/api/scripts/e2e-stack.ts: stand-in AI, no emails) on port 3100 and the web
- * app on 5174, so it never uses your normal `npm run dev` ports. Stop `npm run dev` first (setup checks).
+ * Starts its own API + worker (apps/api/scripts/e2e-stack.ts: stand-in AI, no emails) on port 3100 and the
+ * built web app (with its CSP) on 5174, so it never uses your normal `npm run dev` ports. Stop `npm run dev` first (setup checks).
  * Secrets come from the repo-root .env (loaded here, never printed).
  */
 const root = resolve(import.meta.dirname, "../..");
@@ -18,6 +18,7 @@ export const OUTBOX_DIR = process.env.E2E_OUTBOX_DIR ?? join(tmpdir(), "owentech
 process.env.E2E_OUTBOX_DIR = OUTBOX_DIR;
 // A fresh secret for the n8n stand-in on every run (the stack is started once, by the main process).
 const N8N_SECRET = randomBytes(32).toString("hex");
+const WEB_DIST = join(tmpdir(), "owentech-e2e-web");
 
 export default defineConfig({
   testDir: ".",
@@ -62,12 +63,14 @@ export default defineConfig({
       stderr: "pipe",
     },
     {
-      command: "npx vite --port 5174 --strictPort",
+      // The BUILT app (what ships), served with its production security headers (CSP) by `vite preview`.
+      // Built into a temp folder so apps/web/dist is never overwritten with a test build.
+      command: `npx vite build --outDir "${WEB_DIST}" --emptyOutDir && npx vite preview --outDir "${WEB_DIST}" --port 5174 --strictPort`,
       cwd: join(root, "apps", "web"),
       url: "http://localhost:5174",
       env: { VITE_API_URL: "http://localhost:3100" },
       reuseExistingServer: false,
-      timeout: 60_000,
+      timeout: 180_000,
     },
   ],
 });

@@ -42,7 +42,12 @@ export function Composer({ onSend, disabled, placeholder, draft }: ComposerProps
   }
 
   return (
-    <form onSubmit={submit} className="rounded-[18px] bg-card p-2 shadow-card" aria-busy={disabled}>
+    <form
+      onSubmit={submit}
+      // The textarea has no ring of its own; the whole box shows keyboard focus (WCAG 2.4.7).
+      className="rounded-[18px] bg-card p-2 shadow-card has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-[var(--fy-600)]"
+      aria-busy={disabled}
+    >
       <label htmlFor={id} className="sr-only">
         Your question
       </label>

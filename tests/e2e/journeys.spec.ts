@@ -1,7 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { makePdf } from "../../apps/api/test/support/document-fixtures";
+import { expect, expectAccessible, test } from "./support/guards";
 import { invitationLink } from "./support/outbox";
-import { INVITED_EMPLOYEE_PREFIX, PEOPLE, accessToken, connect, signInUrl } from "./support/fixture";
+import { INVITED_EMPLOYEE_PREFIX, PEOPLE, accessToken, connect } from "./support/fixture";
+import { signIn } from "./support/session";
 
 /**
  * M9 end-to-end journeys (Technical Spec §16) in a real browser against the dev project, in order:
@@ -9,6 +11,7 @@ import { INVITED_EMPLOYEE_PREFIX, PEOPLE, accessToken, connect, signInUrl } from
  * an HR request; the HR manager resolves it; the admin replaces the policy and the next answer uses the new
  * text; an incident alert reaches the n8n stand-in and the OwenTech owner resolves it.
  * All names and policies are synthetic. Answers come from the E2E stand-in model, which quotes the cited passage.
+ * Every test also fails on a CSP violation, and the main screens are checked with axe on the way (guards.ts).
  */
 test.describe.configure({ mode: "serial" });
 
@@ -27,16 +30,6 @@ async function policyPdf(days: number): Promise<Buffer> {
       "Unused annual leave may be carried over for up to six months.",
     ],
   ]);
-}
-
-async function signIn(page: Page, email: string, next = "/") {
-  const db = connect();
-  try {
-    await page.goto(await signInUrl(db, email, next));
-  } finally {
-    await db.sql.end({ timeout: 5 });
-  }
-  await expect(page.getByRole("button", { name: /^Account menu for/ })).toBeVisible();
 }
 
 async function waitUntilInUse(page: Page, title: string, version: number) {
@@ -75,6 +68,7 @@ test("4a. the company admin uploads a leave policy and it goes into use", async 
   await page.getByLabel("Category").selectOption("leave_policy");
   await page.getByRole("button", { name: "Upload document" }).last().click();
   await waitUntilInUse(page, POLICY_TITLE, 1);
+  await expectAccessible(page, "Documents, with a document in use");
 });
 
 test("1. an invited employee joins and gets a cited answer to a supported question", async ({ page }) => {
@@ -94,6 +88,7 @@ test("1. an invited employee joins and gets a cited answer to a supported questi
 
   await page.goto(invitationLink(EMPLOYEE));
   await expect(page.getByText("E2E Protea (synthetic)").first()).toBeVisible();
+  await expectAccessible(page, "Accept invitation");
   await page.getByRole("button", { name: "Accept invitation" }).click();
   await expect(page).not.toHaveURL(/accept-invitation/);
 
@@ -104,6 +99,7 @@ test("1. an invited employee joins and gets a cited answer to a supported questi
   await expect(
     answer.getByRole("button", { name: new RegExp(`Source 1: ${POLICY_TITLE.replace(/[()]/g, "\\$&")}`) }),
   ).toBeVisible();
+  await expectAccessible(page, "Assistant with a cited answer");
 });
 
 test("2. an unsupported question is passed to HR as a request", async ({ page }) => {
@@ -111,34 +107,38 @@ test("2. an unsupported question is passed to HR as a request", async ({ page })
   await ask(page, "Can I bring my dog to the office on Fridays?");
   const reply = page.getByRole("article", { name: "The assistant couldn’t answer" }).last();
   await expect(reply).toBeVisible(ANSWER_TIMEOUT);
+  await expectAccessible(page, "Assistant, question it couldn't answer");
   await reply.getByRole("link", { name: "Create HR request" }).click();
 
   await expect(page.getByLabel("Title")).not.toHaveValue("");
+  await expectAccessible(page, "New HR request, filled from the chat");
   await page.getByLabel("Category").selectOption("policies");
   await page.getByRole("button", { name: "Send to HR" }).click();
   await expect(page).toHaveURL(/\/requests\/[0-9a-f-]{36}$/);
   requestUrl = new URL(page.url()).pathname;
 });
 
-test("3. the HR manager resolves the request and the employee sees it", async ({ page, browser }) => {
+test("3. the HR manager resolves the request and the employee sees it", async ({ page, newUserPage }) => {
   expect(requestUrl).not.toBe("");
   await signIn(page, PEOPLE.hr, requestUrl);
   await page.getByLabel("Your reply").fill("Pets aren't allowed in the office, but thank you for asking.");
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(page.getByText("Pets aren't allowed in the office")).toBeVisible();
   await page.getByLabel("Status").selectOption("resolved");
-  await expect(page.getByLabel("Status")).toHaveValue("resolved");
+  // Saving makes several round trips to the remote dev database (about 6 s seen), so allow 30 s.
+  await expect(page.getByLabel("Status")).toHaveValue("resolved", { timeout: 30_000 });
+  await expectAccessible(page, "HR request, HR manager's view");
 
-  const employee = await browser.newPage();
+  const employee = await newUserPage();
   await signIn(employee, EMPLOYEE, requestUrl);
   await expect(employee.getByText("Resolved").first()).toBeVisible();
   await expect(employee.getByText("Pets aren't allowed in the office")).toBeVisible();
-  await employee.close();
+  await expectAccessible(employee, "HR request, employee's view");
 });
 
 test("4b + 5. the admin replaces the policy and the next answer uses the new text", async ({
   page,
-  browser,
+  newUserPage,
 }) => {
   await signIn(page, PEOPLE.admin, "/documents");
   const chooser = page.waitForEvent("filechooser");
@@ -148,13 +148,12 @@ test("4b + 5. the admin replaces the policy and the next answer uses the new tex
   ).setFiles({ name: "leave-policy-v2.pdf", mimeType: "application/pdf", buffer: await policyPdf(18) });
   await waitUntilInUse(page, POLICY_TITLE, 2);
 
-  const employee = await browser.newPage();
+  const employee = await newUserPage();
   await signIn(employee, EMPLOYEE, "/assistant");
   await ask(employee, "How many days of annual leave do I get now?");
   const answer = employee.getByRole("article", { name: "Answer from the HR assistant" }).last();
   await expect(answer).toContainText("18 working days of annual leave", ANSWER_TIMEOUT);
   await expect(answer).not.toContainText("15 working days");
-  await employee.close();
 });
 
 test("6. an incident alert reaches the n8n stand-in and the OwenTech owner resolves it", async ({ page }) => {
@@ -181,6 +180,7 @@ test("6. an incident alert reaches the n8n stand-in and the OwenTech owner resol
   const item = page.getByRole("listitem").filter({ hasText: `request ${correlation}` });
   await expect(item).toBeVisible();
   await expect(item.getByText("Alert: Emailed")).toBeVisible();
+  await expectAccessible(page, "Platform, open incidents");
   await item.getByRole("button", { name: "Resolve" }).click();
   await item.getByLabel(/What fixed it/).fill("E2E simulation, nothing to fix");
   await item.getByRole("button", { name: "Mark resolved" }).click();
