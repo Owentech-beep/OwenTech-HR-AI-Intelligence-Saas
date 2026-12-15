@@ -2,9 +2,9 @@
 -- (M9 plan §4 item 2). Run once as the container's superuser (`supabase_admin`) before `npm run db:migrate`.
 -- Never run this against the dev, staging or production Supabase projects: they already have the real thing.
 --
--- What it reproduces (checked against the dev project on 2026-12-15: Postgres 17, pgvector 0.8, owner role
--- `postgres` is NOT a superuser):
---   * `postgres` as a non-superuser owner. A superuser would bypass row-level security and hide RLS bugs.
+-- What it reproduces (role attributes read from the dev project on 2026-12-15: Postgres 17, pgvector 0.8):
+--   * `postgres` as on Supabase: NOT a superuser, but BYPASSRLS and CREATEROLE. It seeds test data as the owner;
+--     the security checks switch to the restricted roles (app_api, app_worker), which can never bypass RLS.
 --   * The browser-facing roles `anon`, `authenticated` and `service_role`, with Supabase's default grants on
 --     new objects in `public`. Our migrations must revoke those, and rls.int.test.ts checks that they did.
 --   * `auth.users` with the columns our functions and tests use.
@@ -16,14 +16,14 @@
 
 -- The owner role our migrations and integration tests connect as. The password is a CI-only throwaway for a
 -- container that lives for one job.
-create role postgres login createrole nosuperuser nobypassrls password 'ci-only-not-a-secret';
+create role postgres login createrole nosuperuser bypassrls password 'ci-only-not-a-secret';
 alter database postgres owner to postgres;
 alter schema public owner to postgres;
 
 -- Supabase's API roles (they can't log in here; nothing in CI connects as them).
-create role anon nologin noinherit;
-create role authenticated nologin noinherit;
-create role service_role nologin noinherit bypassrls;
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
 grant anon, authenticated, service_role to postgres with admin option;
 
 -- Supabase's default privileges: everything new in public is granted to the API roles unless revoked.

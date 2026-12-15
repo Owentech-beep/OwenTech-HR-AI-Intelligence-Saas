@@ -114,13 +114,17 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
   - New CI job `database`: a throwaway Postgres 17 + pgvector 0.8 container (the dev project's versions),
     `database/ci/supabase-stand-in.sql`, all migrations (applied twice, to prove re-running changes nothing),
     then `npm run test:integration` (database and tenant-isolation tests). Never touches Supabase.
-  - The stand-in makes `postgres` a non-superuser owner, as on Supabase (checked on dev: superuser = false). A
-    superuser would bypass row-level security and hide RLS bugs. It also copies Supabase's default grants to
-    `anon`/`authenticated`, so the tests prove our migrations revoke them.
+  - The stand-in copies Supabase's roles as read from dev: `postgres` is not a superuser but can bypass RLS
+    (it seeds test data); the security checks run as `app_api`/`app_worker`, which never can. It also copies
+    Supabase's default grants to `anon`/`authenticated`, so the tests prove our migrations revoke them.
+  - First CI run (PR #14): migrations applied cleanly; the tests failed because the stand-in's `postgres` lacked
+    BYPASSRLS. Fixed after checking dev's role attributes.
+  - gitleaks' first run found 7 matches, all reviewed as false positives (fake test secrets, fictional eval
+    document keys, the threat model's list of secret kinds). They are excused by exact line pattern in
+    `.gitleaks.toml`, not by folder, so a real key in those files would still be caught.
   - In CI, a missing database URL now fails the run instead of quietly skipping every database test.
   - New CI job `secret-scan`: gitleaks v8.30.1 (release checksum verified) over the whole git history, with
-    findings redacted. `.gitleaks.toml` allowlists only the two test files that hold fake keys on purpose
-    (audit and incident sanitiser tests).
+    findings redacted. `.gitleaks.toml` allowlists the two sanitiser test files that hold fake keys on purpose.
   - Not tried locally: this machine has no Docker and its Postgres installs have no pgvector, and running the
     downloaded scanner locally was blocked by the session's safety checks. The first GitHub run is the proof.
 - **Flaky web test fixed:** "landing page with live pricing" failed once under a full parallel run because
