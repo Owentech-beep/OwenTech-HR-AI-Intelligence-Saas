@@ -67,7 +67,8 @@ the real inbox alert email and load measurement stay in M10.
 ## 5. How E2E works
 
 - Playwright drives a real browser against the local app and the dev Supabase.
-- Each run seeds its own fictional companies and removes them at the end.
+- Each run seeds its own fictional companies and removes them at the end. _(Changed in step 4: one permanent
+  `E2E Protea (synthetic)` company whose run data is removed; see §10.)_
 - Sign-in uses a one-time link generated with the service key, so no email is sent.
 - AI and embeddings use the fakes, so E2E is free and not slowed by Voyage's free tier. Real AI quality is the
   live eval's job.
@@ -148,3 +149,31 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
     policy `0008`); the retention test then passed 6/6 against dev, rolled back.
 - **Flaky web test fixed:** "landing page with live pricing" failed once under a full parallel run because
   Testing Library waits only 1 s for a lazily loaded page. The shared web test setup now waits up to 5 s.
+- **Step 4: browser journeys (Playwright).** `npm run test:e2e` (local only, needs the dev project; stop
+  `npm run dev` first, the setup checks).
+  - `apps/api/scripts/e2e-stack.ts` runs the real API and worker on port 3100 (web on 5174) with three swaps: a
+    stand-in model that quotes the cited passage (free and predictable, so "the answer changed after the
+    replacement" can be checked), the fake embedder under its own model name `e2e-fake-embed` (priced at 0),
+    and invitation links saved to a temp folder instead of emailed. Incident alerts go to an in-process n8n
+    stand-in that checks the signature and the allowlist like n8n does, with a fresh secret per run. Refuses
+    staging/production; never bundled (tsup builds only the server and worker).
+  - Journeys: (4a) the admin uploads a leave policy, (1) an invited employee accepts and gets a cited answer,
+    (2) an unsupported question becomes an HR request, (3) the HR manager replies and resolves it and the
+    employee sees it, (4b + 5) the admin replaces the policy and the next answer quotes the new text, (6) an
+    incident alert reaches the n8n stand-in and the OwenTech owner resolves it on the Platform page.
+  - **Deviation from decision 5:** companies can't be "created and removed" because `audit_events` is
+    append-only (a trigger blocks deletes) and references the company. So there is one permanent synthetic
+    company with permanent `@example.com` accounts (admin, HR manager, OwenTech owner). Each run deletes what
+    it created: conversations, requests, documents with their stored files, jobs, usage records, invitations
+    and the invited employee's account; the owner's platform-admin grant exists only during the run. Audit rows
+    stay and grow by about 40 per run.
+  - The incident journey's notifier delivers every due alert in the dev outbox, so dev alerts waiting at that
+    moment are marked sent to the stand-in. Dev only; production is never touched.
+  - There is no invite screen in the web app yet, so journey 1 creates the invitation with the same API call a
+    screen would make; everything after that is in the browser.
+  - **Bug found and fixed:** the page-change animation (Fernly rebuild, 2026-12-13) rebuilt the assistant
+    screen when the first question changed the address from `/assistant` to `/assistant/<id>`, so the answer
+    still on its way was lost and the employee saw an empty conversation until reloading. Moving inside the
+    assistant no longer counts as a page change (`pageTransitionKey`, with a unit test).
+  - Result: 8/8 (setup, six journeys, clean-up) in 5.0 minutes against dev; afterwards 0 run rows and 0 stored
+    files left in the E2E company.

@@ -1,0 +1,206 @@
+import postgres from "postgres";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * E2E fixture on the DEV project only (M9 plan §5, Owen 2026-12-15).
+ *
+ * One permanent synthetic company, "E2E Protea (synthetic)", with permanent synthetic accounts (admin, HR
+ * manager, OwenTech platform owner) at example.com, a reserved domain that never receives mail. Each run
+ * invites a fresh employee. `resetRunData` removes everything the runs create: conversations, HR requests,
+ * documents (rows and stored files), jobs, usage records, invitations and the invited employees' accounts.
+ * Audit rows stay: they are append-only by design (that is their job), which is why the company is permanent.
+ *
+ * Every delete is fenced to the one company whose name starts with "E2E ", and nothing runs with
+ * NODE_ENV=staging/production. Sign-in uses one-time links made with the service key: no email is sent.
+ * Never prints keys, tokens or connection strings.
+ */
+
+export const APP_URL = "http://localhost:5174";
+export const E2E_COMPANY = { name: "E2E Protea (synthetic)", slug: "e2e-protea-synthetic" };
+export const PEOPLE = {
+  admin: "e2e-admin@example.com",
+  hr: "e2e-hr@example.com",
+  owner: "e2e-owner@example.com",
+} as const;
+export const INVITED_EMPLOYEE_PREFIX = "e2e-employee-";
+export const E2E_EMBEDDING_MODEL = "e2e-fake-embed";
+
+function required(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`E2E: ${name} is not set in your local .env`);
+  return v;
+}
+
+export function assertDevOnly() {
+  const nodeEnv = (process.env.NODE_ENV ?? "").toLowerCase();
+  if (nodeEnv === "production" || nodeEnv === "staging") {
+    throw new Error("E2E: refusing to run with NODE_ENV=staging/production. It uses the dev project only.");
+  }
+}
+
+export function connect() {
+  assertDevOnly();
+  const sql = postgres(process.env.MIGRATION_DATABASE_URL || required("DATABASE_URL"), {
+    max: 1,
+    prepare: false,
+    onnotice: () => {},
+    connect_timeout: 15,
+  });
+  const admin: SupabaseClient = createClient(
+    required("SUPABASE_URL"),
+    required("SUPABASE_SERVICE_ROLE_KEY"),
+    {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    },
+  );
+  return { sql, admin };
+}
+
+type Db = ReturnType<typeof connect>;
+
+async function ensureAuthUser({ sql, admin }: Db, email: string): Promise<string> {
+  const [existing] = await sql<
+    { id: string }[]
+  >`select id from auth.users where lower(email) = ${email} limit 1`;
+  if (existing) return existing.id;
+  const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+  if (error || !data?.user)
+    throw new Error(`E2E: could not create ${email} (${error?.code ?? error?.status})`);
+  return data.user.id;
+}
+
+/** Creates (once) the company, accounts and the fake embedding model's zero price. Safe to re-run. */
+export async function ensureFixture(db: Db) {
+  const { sql } = db;
+  await sql`insert into public.ai_model_prices
+      (provider, model_id, input_usd_per_mtok, usd_zar_rate, source_note, effective_from)
+    values ('voyage', ${E2E_EMBEDDING_MODEL}, 0, 18.5, 'E2E stand-in embedder (no real cost)', '2026-01-01')
+    on conflict (provider, model_id, effective_from) do nothing`;
+
+  const ids = {
+    admin: await ensureAuthUser(db, PEOPLE.admin),
+    hr: await ensureAuthUser(db, PEOPLE.hr),
+    owner: await ensureAuthUser(db, PEOPLE.owner),
+  };
+  const companyId = await sql.begin(async (tx) => {
+    for (const [key, id] of Object.entries(ids)) {
+      const name = { admin: "Ayanda Admin (E2E)", hr: "Hlengiwe HR (E2E)", owner: "OwenTech Owner (E2E)" }[
+        key
+      ];
+      await tx`insert into public.user_profiles (id, email, full_name)
+        values (${id}, ${PEOPLE[key as keyof typeof PEOPLE]}, ${name!}) on conflict (id) do nothing`;
+    }
+    let [company] = await tx<{ id: string; name: string }[]>`
+      select id, name from public.companies where slug = ${E2E_COMPANY.slug}`;
+    if (!company) {
+      [company] = await tx<{ id: string; name: string }[]>`
+        insert into public.companies (name, slug, status) values (${E2E_COMPANY.name}, ${E2E_COMPANY.slug}, 'active')
+        returning id, name`;
+    }
+    for (const [key, role] of [
+      ["admin", "company_admin"],
+      ["hr", "hr_manager"],
+    ] as const) {
+      await tx`insert into public.company_memberships (company_id, user_id, role, status)
+        values (${company!.id}, ${ids[key]}, ${role}, 'active')
+        on conflict (company_id, user_id) do update set role = excluded.role, status = 'active'`;
+    }
+    return company!.id;
+  });
+  return { companyId, ids };
+}
+
+async function fencedCompanyId({ sql }: Db): Promise<string | null> {
+  const [c] = await sql<{ id: string; name: string }[]>`
+    select id, name from public.companies where slug = ${E2E_COMPANY.slug}`;
+  if (!c) return null;
+  if (!c.name.startsWith("E2E ")) throw new Error("E2E: the fixture company's name must start with 'E2E '");
+  return c.id;
+}
+
+/** Removes everything the E2E runs created in the E2E company (not its audit trail). */
+export async function resetRunData(db: Db) {
+  const { sql, admin } = db;
+  const cid = await fencedCompanyId(db);
+  if (!cid) return;
+
+  // Stored files first (the rows hold their paths).
+  const paths = await sql<{ p: string }[]>`
+    select storage_object_path as p from public.knowledge_documents
+    where company_id = ${cid} and storage_object_path is not null`;
+  const bucket = process.env.SUPABASE_STORAGE_BUCKET || "hr-knowledge-private";
+  for (let i = 0; i < paths.length; i += 100) {
+    const { error } = await admin.storage.from(bucket).remove(paths.slice(i, i + 100).map((r) => r.p));
+    if (error) throw new Error(`E2E: could not remove stored test files (${error.name})`);
+  }
+
+  const invited = await sql<{ id: string }[]>`
+    select u.id from auth.users u
+    join public.company_memberships m on m.user_id = u.id and m.company_id = ${cid}
+    where lower(u.email) like ${`${INVITED_EMPLOYEE_PREFIX}%@example.com`}`;
+
+  await sql.begin(async (tx) => {
+    await tx`delete from public.message_feedback where company_id = ${cid}`;
+    await tx`delete from public.message_citations where company_id = ${cid}`;
+    await tx`delete from public.hr_request_comments where company_id = ${cid}`;
+    await tx`delete from public.hr_requests where company_id = ${cid}`;
+    await tx`delete from public.messages where company_id = ${cid}`;
+    await tx`delete from public.conversations where company_id = ${cid}`;
+    await tx`delete from public.usage_events where company_id = ${cid}`;
+    await tx`delete from public.usage_alerts where company_id = ${cid}`;
+    await tx`delete from public.jobs where company_id = ${cid}`;
+    await tx`delete from public.document_chunks where company_id = ${cid}`;
+    await tx`delete from public.knowledge_documents where company_id = ${cid}`;
+    await tx`delete from public.company_invitations where company_id = ${cid}`;
+    await tx`delete from public.company_memberships
+      where company_id = ${cid} and user_id = any(${invited.map((u) => u.id)}::uuid[])`;
+  });
+  // Deleting the auth user also removes the profile (on delete cascade).
+  for (const u of invited) {
+    const { error } = await admin.auth.admin.deleteUser(u.id);
+    if (error)
+      throw new Error(`E2E: could not delete an invited test account (${error.code ?? error.status})`);
+  }
+}
+
+/** The OwenTech owner account is a platform admin only while E2E runs. */
+export async function setPlatformAdmin({ sql }: Db, userId: string, on: boolean) {
+  if (on) await sql`insert into public.platform_admins (user_id) values (${userId}) on conflict do nothing`;
+  else await sql`delete from public.platform_admins where user_id = ${userId}`;
+}
+
+/** A one-time sign-in link for an existing account (no email sent), opening `next` afterwards. */
+export async function signInUrl({ admin }: Db, email: string, next = "/"): Promise<string> {
+  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  const hash = data?.properties?.hashed_token;
+  if (error || !hash) throw new Error(`E2E: could not make a sign-in link (${error?.code ?? error?.status})`);
+  return `${APP_URL}/auth/confirm?next=${encodeURIComponent(next)}&token_hash=${hash}&type=email`;
+}
+
+/** Fails fast when the normal dev stack is running: its worker would take the E2E jobs with real Voyage. */
+export async function assertDevStackStopped() {
+  const ok = await fetch("http://localhost:3000/api/v1/health/live", { signal: AbortSignal.timeout(1500) })
+    .then((r) => r.ok)
+    .catch(() => false);
+  if (ok) {
+    throw new Error(
+      "E2E: your normal `npm run dev` is running (port 3000). Stop it first: its worker shares the job queue " +
+        "and would process the test documents with real Voyage.",
+    );
+  }
+}
+
+/** An access token for API calls the web app has no screen for yet (inviting someone). No email is sent. */
+export async function accessToken({ admin }: Db, email: string): Promise<string> {
+  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  const hash = data?.properties?.hashed_token;
+  if (error || !hash) throw new Error(`E2E: could not make a sign-in link (${error?.code ?? error?.status})`);
+  const anon = createClient(required("SUPABASE_URL"), required("VITE_SUPABASE_ANON_KEY"), {
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+  });
+  const verified = await anon.auth.verifyOtp({ token_hash: hash, type: "email" });
+  const token = verified.data.session?.access_token;
+  if (verified.error || !token)
+    throw new Error(`E2E: sign-in failed (${verified.error?.code ?? "no session"})`);
+  return token;
+}

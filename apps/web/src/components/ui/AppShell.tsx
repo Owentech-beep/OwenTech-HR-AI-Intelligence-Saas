@@ -455,6 +455,15 @@ function TabBar({ groups, current }: { groups: NavGroup[]; current?: NavItem }) 
 
 /* -------------------------------------------------------------------- shell */
 
+/**
+ * What counts as a "new page" for the page transition. Moving inside the assistant (/assistant →
+ * /assistant/<id> when the first question creates the conversation) must NOT remount it: that would throw away
+ * the answer still on its way (found by the M9 E2E journeys).
+ */
+export function pageTransitionKey(pathname: string): string {
+  return pathname === "/assistant" || pathname.startsWith("/assistant/") ? "/assistant" : pathname;
+}
+
 function ShellFrame({ children }: { children?: ReactNode }) {
   const location = useLocation();
   const outlet = useOutlet();
@@ -482,7 +491,7 @@ function ShellFrame({ children }: { children?: ReactNode }) {
         >
           <AnimatePresence mode="wait">
             <motion.div
-              key={location.pathname}
+              key={pageTransitionKey(location.pathname)}
               variants={pageVariants}
               initial="hidden"
               animate="show"
