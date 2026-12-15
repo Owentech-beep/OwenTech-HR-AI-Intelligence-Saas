@@ -114,4 +114,16 @@ describe("rate limits on the API", () => {
     }
     expect(store.state.audit.filter((a) => a.action === "security.tenant_mismatch")).toHaveLength(2);
   });
+
+  it("keeps refusing platform routes to non-admins but stops auditing them after the cap", async () => {
+    const { app, auth, store } = await setup({
+      rateLimits: { platformDeniedAuditsPerUser: { limit: 2, windowMs: 600_000 } },
+    });
+    for (let i = 0; i < 4; i++) {
+      const res = await request(app).get("/api/v1/platform/companies").set("Authorization", auth);
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe("FORBIDDEN");
+    }
+    expect(store.state.audit.filter((a) => a.action === "security.platform_access_denied")).toHaveLength(2);
+  });
 });

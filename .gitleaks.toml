@@ -5,10 +5,14 @@ title = "OwenTech HR Intelligence"
 useDefault = true
 
 [[allowlists]]
-description = "Fake keys and tokens that tests feed to the sanitisers, to prove they are stripped. Not real secrets."
-paths = [
-  '''^apps/api/src/audit/audit\.test\.ts$''',
-  '''^apps/api/src/incidents/payload\.test\.ts$''',
+description = "Fake keys and tokens that the sanitiser tests feed in to prove they are stripped (audit.test.ts, payload.test.ts). Matched on the exact line, not the file, so a real key pasted into those files is still caught (security review L3, 2026-12-15)."
+regexTarget = "line"
+regexes = [
+  '''reason: "eyJhbGciOiJFUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.sig",''',
+  '''sanitizeAuditMetadata\("company\.created", \{ slug: "sb_secret_abcdefghijklmnopqrstuvwxyz" \}\),''',
+  '''const TOKEN = "eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlLXRlc3Q";''',
+  '''const KEY = "sk-ant-api03-FAKEFAKEFAKEFAKE";''',
+  '''const dirty = `Failed for thandi@example\.test with \$\{TOKEN\} and \$\{KEY\} id 9001015009087 \$\{STACK\} postgres://u:p@h/db`;''',
 ]
 
 [[allowlists]]

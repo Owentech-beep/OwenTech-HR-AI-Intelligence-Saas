@@ -36,6 +36,8 @@ export interface RateLimitSettings {
   requestCommentsPerUser: RateRule;
   /** Tenant-mismatch audit rows per user; further mismatches are still rejected, just not audited again. */
   mismatchAuditsPerUser: RateRule;
+  /** Denied platform-route audit rows per user; further denials are still refused, just not audited again. */
+  platformDeniedAuditsPerUser: RateRule;
 }
 
 const MINUTE = 60_000;
@@ -52,6 +54,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   requestCreatesPerUser: { limit: 10, windowMs: 60 * MINUTE },
   requestCommentsPerUser: { limit: 60, windowMs: 60 * MINUTE },
   mismatchAuditsPerUser: { limit: 20, windowMs: 10 * MINUTE },
+  platformDeniedAuditsPerUser: { limit: 20, windowMs: 10 * MINUTE },
 };
 
 export interface HitResult {
@@ -128,6 +131,7 @@ export interface RateLimiters {
   requestCreates: RequestHandler;
   requestComments: RequestHandler;
   mismatchAudits: WindowCounter;
+  platformDeniedAudits: WindowCounter;
 }
 
 export function createRateLimiters(
@@ -171,5 +175,6 @@ export function createRateLimiters(
       (req) => req.tenant && `user:${req.tenant.companyId}:${req.tenant.userId}`,
     ),
     mismatchAudits: new WindowCounter(s.mismatchAuditsPerUser, now),
+    platformDeniedAudits: new WindowCounter(s.platformDeniedAuditsPerUser, now),
   };
 }

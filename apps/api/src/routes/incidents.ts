@@ -31,7 +31,7 @@ export function incidentRouter(
   const platform: RequestHandler[] = [
     authenticate(verifier),
     limits.user,
-    requirePlatformAdmin(tenancyStore, logger),
+    requirePlatformAdmin(tenancyStore, logger, limits.platformDeniedAudits),
   ];
 
   r.get("/platform/incidents", ...platform, async (req, res) => {

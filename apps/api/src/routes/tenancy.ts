@@ -61,7 +61,10 @@ export function tenancyRouter(
     tenantContext(store, logger, limits.mismatchAudits),
     blockSuspended,
   ];
-  const platform: RequestHandler[] = [...auth, requirePlatformAdmin(store, logger)];
+  const platform: RequestHandler[] = [
+    ...auth,
+    requirePlatformAdmin(store, logger, limits.platformDeniedAudits),
+  ];
 
   // ── Identity level (no company selection; x-company-id is ignored here) ──
   r.get("/me", ...auth, async (req, res) => {
