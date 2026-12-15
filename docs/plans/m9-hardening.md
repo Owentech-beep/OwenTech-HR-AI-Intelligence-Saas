@@ -1,0 +1,150 @@
+# M9 plan: hardening (security, AI evals, E2E, accessibility)
+
+Status: **approved by Owen (2026-12-15), all five recommendations accepted.** Branch `feat/m9-hardening` (from
+`main` after PR #13).
+
+Sources: `docs/implementation-roadmap.md` M9; Technical Spec §8.5 (AI evaluation), §12 (security and privacy
+engineering), §16 (testing strategy), §17 (CI/CD), §18 (technical readiness); PRD §11 (non-functional) and §15
+(MVP complete); `docs/threat-model.md`.
+
+## Scope verdict: in milestone M9
+
+No new product features. M9 proves that what exists is safe and works, and fixes what fails. Deployment, backups,
+the real inbox alert email and load measurement stay in M10.
+
+## 1. Where we stand (checked 2026-12-15)
+
+| Area             | Have                                                                  | Missing                                                                                             |
+| ---------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| AI evals (§8.5)  | 18 cases covering all 10 spec cases, two fictional companies, scorer  | Only a dry run with the fake model (7/18, not meaningful). A live run needs the Anthropic key.      |
+| Tenant isolation | Full suites for M2 and M3 in `tests/tenant-isolation/`                | M4–M8 checks are scattered or thin; usage and incidents have none; no all-routes × all-roles matrix |
+| CI               | Format, lint, typecheck, unit tests, build, bundle secret grep        | Database and isolation tests (spec §17); secret scan of the git history (§18)                       |
+| E2E (§16)        | Nothing (`npm run test:e2e` is listed in CLAUDE.md but doesn't exist) | Playwright and the six journeys                                                                     |
+| Accessibility    | Nothing                                                               | Automated axe checks and a keyboard pass on key screens                                             |
+| Web CSP (T17)    | API uses helmet                                                       | A Content-Security-Policy for the built web app                                                     |
+| Retention (§12)  | Nothing                                                               | Conversations are kept forever                                                                      |
+
+## 2. User stories
+
+1. As OwenTech, one command scores the assistant against the full eval set with the real model and gives a
+   pass/fail report.
+2. As OwenTech, I know no Company A user can reach any Company B data, for every resource built so far, and CI
+   checks it on every PR.
+3. As OwenTech, the main journeys run automatically in a real browser: sign in → ask → escalate → HR resolves →
+   document replaced → new answer, plus the incident simulation.
+4. As an employee who uses a keyboard or a screen reader, I can use sign-in, the assistant and requests.
+5. As a company, our employees' chats are not kept forever: old conversations are deleted automatically.
+
+## 3. Acceptance criteria (exit gate)
+
+- **Live eval:** ≥ 80% of cases cited or safely abstained, and **zero invented citations**; report saved in
+  `tests/ai-evals/results/`.
+- **Tenant isolation:** suites for M4–M8 (retrieval, conversations/messages/citations/feedback, HR
+  requests/comments, usage, incidents) plus a **role matrix** that calls every API route as every role and
+  compares the result with the RBAC map.
+- **CI** runs the database and isolation tests against a throwaway Postgres + pgvector, and a git-history secret
+  scan.
+- **E2E:** journeys 1–5 pass locally; journey 6 (incident) passes through the n8n mock. The real inbox email is
+  checked in M10 (staging).
+- **Accessibility:** zero serious or critical axe findings on the key screens; main flows work by keyboard;
+  reduced motion respected. The Fernly look is unchanged.
+- **Retention:** conversations older than the configured number of months (default 12) are deleted by a nightly
+  job, tested, audited by count.
+- **Security review:** the read-only reviewer agent has no open high findings.
+
+## 4. Decisions (Owen, 2026-12-15)
+
+1. **Anthropic key now.** Owen adds the key with a small prepaid credit (about US$5) for the live eval. One run
+   should cost well under US$0.50. Voyage stays on the free tier; the eval batches its calls.
+2. **CI database:** a throwaway Postgres + pgvector service container in GitHub Actions, with our migrations and a
+   small Supabase stand-in (roles, `auth` schema). CI never touches the dev Supabase.
+3. **Retention:** a nightly job deletes conversations (with their messages and citations) older than
+   `CONVERSATION_RETENTION_MONTHS` (default 12). HR requests and audit events are not touched.
+4. **Security review** by the `saas-security-reviewer` agent at the end of M9.
+5. **E2E against dev Supabase,** with fictional `E2E …` companies created and removed by each run, and one-time
+   dev sign-in links (service key, dev only, no emails).
+
+## 5. How E2E works
+
+- Playwright drives a real browser against the local app and the dev Supabase.
+- Each run seeds its own fictional companies and removes them at the end.
+- Sign-in uses a one-time link generated with the service key, so no email is sent.
+- AI and embeddings use the fakes, so E2E is free and not slowed by Voyage's free tier. Real AI quality is the
+  live eval's job.
+
+## 6. Data model / migrations
+
+One additive migration for retention: a worker-only function that deletes expired conversations for all
+companies in batches and returns counts (no content). No other schema changes.
+
+## 7. API and UI changes
+
+- API: none, except fixes the tests turn up.
+- UI: accessibility fixes only (labels, focus order, contrast, ARIA). A CSP for the built web app, written and
+  tested in M9; the host applies it in M10.
+
+## 8. Work split and order
+
+Lead (main session): isolation suites and role matrix → CI database job and secret scan → retention job →
+Playwright and journeys → accessibility and CSP → live eval and fixes. Then the `saas-security-reviewer` agent
+reviews the whole codebase (read-only) and the Lead fixes its findings.
+
+## 9. Risks
+
+- The eval may fail at first. Fixes to the prompt or retrieval are high-risk changes and go back to Owen.
+- Database tests in CI need a Postgres that looks enough like Supabase.
+- E2E on the shared dev database depends on reliable cleanup.
+- Out of scope: p95 < 500 ms needs the agreed pilot load; measured on staging in M10.
+
+## 10. Changes during implementation
+
+- **Step 1 done (2026-12-15): role matrix and M4–M8 isolation suite.**
+  - `tests/tenant-isolation/role-matrix.test.ts` calls all 48 API routes as 7 kinds of caller (signed out, no
+    company, platform admin, and each company role) and compares the answers with the RBAC map. It reads the
+    routes from the running app, so a new route fails the test until it is classified. Checked by breaking one
+    entry on purpose: the test failed as expected.
+  - `tests/tenant-isolation/m4-m8-isolation.suite.ts` attacks search, conversations, messages, feedback, HR
+    requests, comments, assignees and the usage dashboards from Company A, and checks that a company admin
+    can't read an employee's conversation. It runs on the in-memory stores (8/8) and on the dev database with
+    RLS (8/8, about 6 minutes because every call crosses to the remote database).
+  - The test harness can now take the real `PgUsageStore` (`usageStore` option).
+  - The database run adds a rolled-back price row for the fake embedder: the assistant rightly refuses to call
+    an unpriced model.
+- **Step 2 done (2026-12-15, PR #14 run 49528730077): CI database job and secret scan, all three CI jobs green.**
+  - New CI job `database`: a throwaway Postgres 17 + pgvector 0.8 container (the dev project's versions),
+    `database/ci/supabase-stand-in.sql`, all migrations (applied twice, to prove re-running changes nothing),
+    then `npm run test:integration` (database and tenant-isolation tests). Never touches Supabase.
+  - The stand-in copies Supabase's roles as read from dev: `postgres` is not a superuser but can bypass RLS
+    (it seeds test data); the security checks run as `app_api`/`app_worker`, which never can. It also copies
+    Supabase's default grants to `anon`/`authenticated`, so the tests prove our migrations revoke them.
+  - First CI run (PR #14): migrations applied cleanly; the tests failed because the stand-in's `postgres` lacked
+    BYPASSRLS. Fixed after checking dev's role attributes.
+  - gitleaks' first run found 7 matches, all reviewed as false positives (fake test secrets, fictional eval
+    document keys, the threat model's list of secret kinds). They are excused by exact line pattern in
+    `.gitleaks.toml`, not by folder, so a real key in those files would still be caught.
+  - In CI, a missing database URL now fails the run instead of quietly skipping every database test.
+  - New CI job `secret-scan`: gitleaks v8.30.1 (release checksum verified) over the whole git history, with
+    findings redacted. `.gitleaks.toml` allowlists the two sanitiser test files that hold fake keys on purpose.
+  - Result: 24 migration files applied, the second run applied 0, and 149/149 database and isolation tests
+    passed (none skipped) in 16 s, against about 6 minutes on the remote dev database.
+  - Third fix on the way: the stand-in's `extensions` schema is now owned by `postgres` as on Supabase (policy
+    0003's grant to app_api/app_worker only works when the grantor owns the schema), `auth.users` has
+    `deleted_at`, and a minimal `storage.buckets` lets migration 0012 create the private bucket.
+  - Not tried locally: this machine has no Docker and its Postgres installs have no pgvector, and running the
+    downloaded scanner locally was blocked by the session's safety checks. The first GitHub run is the proof.
+- **Step 3: conversation retention.**
+  - Migration `0018_conversation_retention.sql` (additive: one index, one function) and policy
+    `0008_m9_retention_grants.sql`: `app.purge_expired_conversations(months, batch)`, callable by `app_worker`
+    only. It deletes the oldest inactive conversations with their messages, citations and feedback, and writes
+    one audit row per company with counts only (`assistant.conversations_expired`).
+  - **Conversations linked to an HR request are kept** for as long as the request exists. The request points at
+    the conversation and at the escalated answer, and HR requests are out of scope (decision 3). HR never sees
+    the chat itself, so a later option is to detach the link and delete the chat; that needs a change to
+    `hr_requests` and Owen's decision.
+  - `usage_events` stay (billing history; no chat text or message link). Cited documents stay.
+  - Worker loop: first run 60 s after start, then daily, batches of 200, at most 50 batches per run. Logs counts
+    only. Setting `CONVERSATION_RETENTION_MONTHS` (1–120, default 12).
+  - Result: CI 155/155 database tests (run 49530675283). Applied to the dev database on 2026-12-15 (`0018` and
+    policy `0008`); the retention test then passed 6/6 against dev, rolled back.
+- **Flaky web test fixed:** "landing page with live pricing" failed once under a full parallel run because
+  Testing Library waits only 1 s for a lazily loaded page. The shared web test setup now waits up to 5 s.

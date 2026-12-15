@@ -1,0 +1,22 @@
+# gitleaks (secret scan of the whole git history, CI job "secret-scan"). Default rules, plus a narrow allowlist.
+title = "OwenTech HR Intelligence"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake keys and tokens that tests feed to the sanitisers, to prove they are stripped. Not real secrets."
+paths = [
+  '''^apps/api/src/audit/audit\.test\.ts$''',
+  '''^apps/api/src/incidents/payload\.test\.ts$''',
+]
+
+[[allowlists]]
+description = "Reviewed false positives (CI run 49527533208, 2026-12-15): fake test secrets, fictional eval document keys, and the threat model's list of secret kinds. Matched on the whole line, so a real key elsewhere in these files is still caught."
+regexTarget = "line"
+regexes = [
+  '''const SECRET = "(n8n-)?test-secret-0123456789abcdef[0-9a-f]*";''',
+  '''apiKey: "test-key-123456",''',
+  '''key: "(protea|karoo)\.[a-z0-9-]+",''',
+  '''Secrets: Supabase service-role key, Anthropic/Voyage keys, n8n shared secret, email API key\.''',
+]

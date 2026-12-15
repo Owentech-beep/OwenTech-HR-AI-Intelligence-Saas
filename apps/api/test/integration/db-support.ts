@@ -16,6 +16,9 @@ export const DATABASE_URL = process.env.MIGRATION_DATABASE_URL || process.env.DA
 
 export function skipReason(): string | null {
   if (!DATABASE_URL) {
+    // In CI the database job must really run these tests: a missing URL is a broken job, not a skip.
+    if (process.env.CI)
+      throw new Error("CI: MIGRATION_DATABASE_URL is not set, so the database tests can't run.");
     return "MIGRATION_DATABASE_URL / DATABASE_URL is not set: skipping database integration tests. Add it to your local .env to run them.";
   }
   return null;

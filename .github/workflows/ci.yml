@@ -49,3 +49,70 @@ jobs:
             echo "::error::Secret-like string found in the browser bundle"
             exit 1
           fi
+
+  database:
+    # M9: migrations + database integration + tenant-isolation tests on a throwaway Postgres 17 + pgvector
+    # (same versions as the dev Supabase project), with a small Supabase stand-in. Never touches Supabase.
+    name: Migrations, database and tenant-isolation tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Throwaway container credentials, valid only inside this job. `postgres` is a non-superuser owner, as on
+      # Supabase, so row-level security is really enforced.
+      MIGRATION_DATABASE_URL: postgres://postgres:ci-only-not-a-secret@localhost:5432/postgres
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Supabase stand-in (roles, auth.users, pgvector)
+        env:
+          PGPASSWORD: ci-only-not-a-secret
+        run: psql -h localhost -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f database/ci/supabase-stand-in.sql
+
+      - name: Apply migrations and policies
+        run: npm run db:migrate
+
+      - name: Migrations are recorded and re-running changes nothing
+        run: |
+          npm run db:migrate -- --status
+          npm run db:migrate
+
+      - name: Database integration and tenant-isolation tests
+        run: npm run test:integration
+
+  secret-scan:
+    # M9 (spec §18 "no secrets in Git history"): gitleaks over every commit. Findings are redacted in the log.
+    name: Secret scan (git history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks
+        run: >-
+          docker run --rm -v "${{ github.workspace }}:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --config /repo/.gitleaks.toml --redact --no-banner --verbose
