@@ -205,14 +205,25 @@ export function requireTenant(req: Request): TenantContext {
   return req.tenant;
 }
 
-/** Platform routes: caller must be in platform_admins (checked on the server, again inside each DB function). */
-export function requirePlatformAdmin(store: DataStore, logger: Logger): RequestHandler {
+/**
+ * Platform routes: caller must be in platform_admins (checked on the server, again inside each DB function).
+ * Denials are audited, but at most `auditLimit` rows per user: audit_events is append-only, so a script calling
+ * a platform route in a loop must not be able to write rows without end (security review M1, 2026-12-15).
+ */
+export function requirePlatformAdmin(
+  store: DataStore,
+  logger: Logger,
+  auditLimit?: WindowCounter,
+): RequestHandler {
   return async (req, _res, next) => {
     try {
       const user = requireAuth(req);
+      let suppressed = false;
       const ok = await store.asUser({ userId: user.userId }, async (s) => {
         const admin = await s.isPlatformAdmin();
-        if (!admin) {
+        if (!admin && auditLimit && !auditLimit.hit(`user:${user.userId}`).allowed) {
+          suppressed = true;
+        } else if (!admin) {
           await s.recordAudit({
             action: "security.platform_access_denied",
             metadata: { route: `${req.method} ${req.baseUrl}${req.route?.path ?? ""}`.slice(0, 120) },
@@ -222,7 +233,10 @@ export function requirePlatformAdmin(store: DataStore, logger: Logger): RequestH
         return admin;
       });
       if (!ok) {
-        logger.warn({ requestId: req.requestId }, "platform access denied");
+        logger.warn(
+          { requestId: req.requestId },
+          suppressed ? "platform access denied (audit suppressed: rate limit)" : "platform access denied",
+        );
         throw new AppError("FORBIDDEN", "You do not have permission to do that.");
       }
       next();

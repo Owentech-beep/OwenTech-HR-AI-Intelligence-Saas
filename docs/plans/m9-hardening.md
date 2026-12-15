@@ -233,3 +233,31 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
   - E2E: `E2E_BROWSER_CHANNEL=chrome` (or `msedge`) runs the journeys in the installed, signed browser. On
     2026-12-15 Windows app control started blocking Playwright's downloaded Chrome ("An Application Control policy
     has blocked this file"); it was not bypassed.
+- **Step 7: security review (2026-12-15).** A read-only reviewer reviewed the whole codebase with the
+  `saas-security-reviewer` brief (that agent isn't loaded in this session, so a general agent ran its exact
+  rules and report format). **No high findings** (exit gate met). Each finding was checked against the code before
+  fixing.
+  - Fixed (branch `fix/m9-security-review`):
+    - **M1 (T13/T3):** a signed-in non-admin calling a platform route in a loop wrote one permanent
+      `security.platform_access_denied` audit row per call (about 170k a day per account). Now capped at 20 per
+      user per 10 minutes, like tenant mismatches; calls are still refused. Test in `rate-limit.test.ts`.
+    - **M2 (T18):** the E2E fence only checked `NODE_ENV`, so a local `.env` with staging/production keys and
+      `NODE_ENV=development` would have been accepted (creating test accounts, a platform-admin grant, and
+      swallowing that environment's due alerts). Now fail-closed: `E2E_SUPABASE_PROJECT_REF` must name the dev
+      project and every Supabase and database URL must belong to it (`scripts/e2e/dev-project-guard.ts`, 5
+      tests). Owen adds that one line to his local `.env`.
+    - **L3 (T10):** two sanitiser test files were excused from gitleaks as whole files; now only their five exact
+      fake-secret lines are (each has only ever had one version, so the history scan is still covered).
+    - **L4:** the gitleaks image is pinned by digest, not just its tag.
+    - **L5 (T13):** `/health/ready` (public, unthrottled) reuses its answer for 2 s and shares one run between
+      concurrent calls, so a flood can't tie up the database pool.
+  - Not fixed yet, for Owen's decision:
+    - **L1 (T3, defence in depth):** role changes, invitations by role and company edits are checked in the API
+      service only; the database policies check the company but not the role. A guard trigger (as HR requests
+      already have) would add the second layer ADR-004 asks for. A new migration.
+    - **L2 (T8):** the ingest timeout stops waiting but not the PDF parse itself; repeated hostile PDFs can keep
+      the worker's CPU busy (page and size limits bound it). Fix: parse in a worker thread that is stopped on
+      timeout.
+  - Open questions from the review: public sign-up off in Supabase; proxy hop count for `trust proxy` (M10);
+    retention for HR requests and audit events (a legal/policy decision); the ~2 h signed upload link expiry;
+    POPIA cross-border processing by US AI providers (professional review).

@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { assertDevProject } from "../../../apps/api/scripts/e2e/dev-project-guard";
 
 /**
  * E2E fixture on the DEV project only (M9 plan §5, Owen 2026-12-15).
@@ -10,8 +11,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * documents (rows and stored files), jobs, usage records, invitations and the invited employees' accounts.
  * Audit rows stay: they are append-only by design (that is their job), which is why the company is permanent.
  *
- * Every delete is fenced to the one company whose name starts with "E2E ", and nothing runs with
- * NODE_ENV=staging/production. Sign-in uses one-time links made with the service key: no email is sent.
+ * Every delete is fenced to the one company whose name starts with "E2E ", and nothing connects unless every
+ * Supabase and database URL belongs to the dev project named in E2E_SUPABASE_PROJECT_REF. Sign-in uses one-time links made with the service key: no email is sent.
  * Never prints keys, tokens or connection strings.
  */
 
@@ -31,11 +32,9 @@ function required(name: string): string {
   return v;
 }
 
+/** Fail closed: only the dev project named in E2E_SUPABASE_PROJECT_REF (security review M2). */
 export function assertDevOnly() {
-  const nodeEnv = (process.env.NODE_ENV ?? "").toLowerCase();
-  if (nodeEnv === "production" || nodeEnv === "staging") {
-    throw new Error("E2E: refusing to run with NODE_ENV=staging/production. It uses the dev project only.");
-  }
+  assertDevProject();
 }
 
 export function connect() {

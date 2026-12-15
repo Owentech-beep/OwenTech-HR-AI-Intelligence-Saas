@@ -1,6 +1,7 @@
 /**
  * E2E ONLY (M9 plan §5): the real API and the real worker in one process, for Playwright (`npm run test:e2e`).
- * Never shipped (tsup bundles only src/server.ts and src/worker.ts) and refuses staging/production.
+ * Never shipped (tsup bundles only src/server.ts and src/worker.ts). Runs only when every Supabase and database
+ * URL belongs to the dev project named in E2E_SUPABASE_PROJECT_REF (scripts/e2e/dev-project-guard.ts).
  *
  * Same code as src/server.ts and src/worker.ts, on the dev database and dev Supabase Auth/Storage, with three
  * swaps so the journeys are free, fast and send no email:
@@ -47,16 +48,19 @@ import { startN8nCapture } from "./e2e/n8n-capture";
 import { unconfiguredEmailSender } from "../src/notifications/email";
 import { FakeEmbedder } from "../test/support/fake-embedder";
 import { EchoChatProvider } from "./e2e/echo-chat-provider";
+import { assertDevProject } from "./e2e/dev-project-guard";
 
 export const E2E_EMBEDDING_MODEL = "e2e-fake-embed";
 
-const base = loadEnv();
-if (base.NODE_ENV === "production" || base.NODE_ENV === "staging") {
-  console.error(
-    "e2e-stack: refusing to run with NODE_ENV=staging/production. It is for the dev project only.",
-  );
+// Fail closed: every Supabase and database URL must belong to the dev project named in E2E_SUPABASE_PROJECT_REF
+// (security review M2). Checked before anything connects.
+try {
+  assertDevProject();
+} catch (err) {
+  console.error(`e2e-stack: ${(err as Error).message}`);
   process.exit(1);
 }
+const base = loadEnv();
 const outboxDir = process.env.E2E_OUTBOX_DIR;
 const n8nSecret = process.env.E2E_N8N_SECRET;
 if (!outboxDir || !n8nSecret || n8nSecret.length < 32) {

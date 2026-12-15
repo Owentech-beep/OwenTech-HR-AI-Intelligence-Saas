@@ -7,6 +7,7 @@ import { createApp } from "../src/app";
 import { errorHandler } from "../src/middleware/error-handler";
 import { requestId } from "../src/middleware/request-context";
 import { AppError } from "../src/lib/app-error";
+import { healthRouter } from "../src/routes/health";
 
 const logger = pino({ level: "silent" });
 const env = { APP_URL: "http://localhost:5173", NODE_ENV: "test" as const };
@@ -39,6 +40,31 @@ describe("health endpoints", () => {
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ status: "not_ready", checks: { database: "fail" } });
     expect(JSON.stringify(res.body)).not.toContain("password");
+  });
+
+  it("GET /api/v1/health/ready reuses one answer for a short while, so a flood can't tie up the database", async () => {
+    let t = 0;
+    let calls = 0;
+    const app = express().use(
+      healthRouter(
+        {
+          database: async () => {
+            calls++;
+            return true;
+          },
+        },
+        { cacheMs: 2_000, now: () => t },
+      ),
+    );
+    await Promise.all(Array.from({ length: 20 }, () => request(app).get("/ready")));
+    expect(calls).toBe(1);
+    t = 1_999;
+    await request(app).get("/ready");
+    expect(calls).toBe(1);
+    t = 2_000;
+    const res = await request(app).get("/ready");
+    expect(res.status).toBe(200);
+    expect(calls).toBe(2);
   });
 });
 

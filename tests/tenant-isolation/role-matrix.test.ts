@@ -148,6 +148,7 @@ const RATE_LIMITS: RateLimitSettings = {
   requestCreatesPerUser: NO_LIMIT,
   requestCommentsPerUser: NO_LIMIT,
   mismatchAuditsPerUser: NO_LIMIT,
+  platformDeniedAuditsPerUser: NO_LIMIT,
 };
 
 /** Should this caller get past the guards of a route with this access rule? */
