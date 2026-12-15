@@ -56,5 +56,5 @@ Browser ↔ API · API ↔ Postgres (RLS) · API ↔ Storage (signed URLs) · AP
 ## Residual risks / open items
 
 - Cross-border processing (US-hosted AI providers) — needs POPIA professional review (see `decisions-for-owen.md`).
-- Retention periods for conversations and requests undecided.
+- Retention: conversations 12 months (built); HR requests and audit events 3 years (decided 2026-12-15, purge built in M10; confirm in the POPIA review). See `decisions-for-owen.md` F3.
 - External penetration test before broad commercial release.

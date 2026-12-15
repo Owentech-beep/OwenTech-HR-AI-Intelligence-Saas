@@ -251,13 +251,18 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
     - **L4:** the gitleaks image is pinned by digest, not just its tag.
     - **L5 (T13):** `/health/ready` (public, unthrottled) reuses its answer for 2 s and shares one run between
       concurrent calls, so a flood can't tie up the database pool.
-  - Not fixed yet, for Owen's decision:
-    - **L1 (T3, defence in depth):** role changes, invitations by role and company edits are checked in the API
-      service only; the database policies check the company but not the role. A guard trigger (as HR requests
-      already have) would add the second layer ADR-004 asks for. A new migration.
-    - **L2 (T8):** the ingest timeout stops waiting but not the PDF parse itself; repeated hostile PDFs can keep
-      the worker's CPU busy (page and size limits bound it). Fix: parse in a worker thread that is stopped on
-      timeout.
-  - Open questions from the review: public sign-up off in Supabase; proxy hop count for `trust proxy` (M10);
-    retention for HR requests and audit events (a legal/policy decision); the ~2 h signed upload link expiry;
-    POPIA cross-border processing by US AI providers (professional review).
+  - Fixed afterwards, when Owen asked Claude to decide the rest:
+    - **L1 (T3, defence in depth):** migration 0020 adds role guards in the database for member changes,
+      invitations and company settings, matching `packages/shared/src/roles.ts`: only company admins change
+      members or company settings; HR managers invite or revoke only line managers and employees, and only when
+      the company allows it; the last active admin can't be removed. They apply to the API's `app_api` role only,
+      so the owner-run privileged functions are unaffected. Errors map to FORBIDDEN / LAST_ADMIN.
+      Tests in `rls.int.test.ts`.
+    - **L2 (T8):** PDFs are now read one page at a time, giving Node's timers a turn between pages, and the
+      worker's timeout aborts the parse. Before, pdf.js parsed in one unbroken chain, so the timeout couldn't
+      even fire until it finished. Tests in `knowledge-ingestion.test.ts`, including a 150-page file stopped
+      mid-parse.
+  - Open questions from the review: decided by Claude at Owen's request, recorded in `docs/decisions-for-owen.md`
+    section F (public sign-up off, which Owen switches in the dashboard; `trust proxy` stays at 1; retention 3
+    years for HR requests and audit events, purge built in M10; the 2 h upload links accepted; cross-border AI
+    processing allowed for the pilot on stated terms). Retention and cross-border still need the POPIA review.
