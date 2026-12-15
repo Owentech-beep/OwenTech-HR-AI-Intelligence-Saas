@@ -10,7 +10,7 @@
 --   * `auth.users` with the columns our functions and tests use.
 --   * pgvector installed in the `extensions` schema (migration 0009's `create extension if not exists` then
 --     finds it).
--- Storage is not reproduced: migration 0012 skips the bucket when `storage.buckets` doesn't exist.
+--   * `storage.buckets`, so migration 0012 creates the private document bucket (no file storage).
 
 \set ON_ERROR_STOP on
 
@@ -40,12 +40,30 @@ create table auth.users (
   aud                text,
   role               text,
   email_confirmed_at timestamptz,
+  deleted_at         timestamptz,
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now()
 );
 alter table auth.users owner to postgres;
 
--- pgvector in the extensions schema, as on Supabase.
-create schema extensions;
-grant usage on schema extensions to postgres, anon, authenticated, service_role;
+-- pgvector in the extensions schema, as on Supabase, where `postgres` owns that schema (dev:
+-- `postgres=UC/postgres`). Ownership matters: policy 0003 grants it to app_api/app_worker, and only the owner can.
+create schema extensions authorization postgres;
+grant usage on schema extensions to anon, authenticated, service_role;
 create extension vector with schema extensions;
+
+-- storage.buckets: only the columns migration 0012 writes, so the private document bucket is created and its
+-- settings tested. (No storage.objects: nothing in the database tests stores files.)
+create schema storage;
+grant usage on schema storage to postgres, anon, authenticated, service_role;
+create table storage.buckets (
+  id                 text primary key,
+  name               text not null,
+  owner              uuid,
+  public             boolean default false,
+  file_size_limit    bigint,
+  allowed_mime_types text[],
+  created_at         timestamptz default now(),
+  updated_at         timestamptz default now()
+);
+grant all on storage.buckets to postgres;
