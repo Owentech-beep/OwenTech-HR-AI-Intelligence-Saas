@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { MessageSquare } from "lucide-react";
 import type { ConversationStatus, ConversationSummary } from "@owentech/shared";
 import { Segmented } from "../ui/Segmented";
+import { LoadingState } from "../ui/LumaSpin";
 
 interface ConversationListProps {
   filter: ConversationStatus;
@@ -46,11 +47,7 @@ export function ConversationList({
           { id: "archived", label: "Archived" },
         ]}
       />
-      {state.kind === "loading" ? (
-        <p role="status" className="px-2 py-4 text-sm text-muted-foreground">
-          Loading conversations…
-        </p>
-      ) : null}
+      {state.kind === "loading" ? <LoadingState label="Loading conversations…" size="compact" /> : null}
       {state.kind === "error" ? (
         <div role="alert" className="px-2 py-2 text-sm text-danger">
           We couldn’t load your conversations.{" "}

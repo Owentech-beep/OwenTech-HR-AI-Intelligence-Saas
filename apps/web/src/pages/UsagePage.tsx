@@ -25,6 +25,7 @@ import {
   formatMonth,
   formatUnits,
 } from "../lib/usage";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 type Load<T> = { kind: "loading" } | { kind: "error" } | { kind: "ready"; data: T };
 
@@ -114,11 +115,7 @@ export function UsagePage() {
   const [today] = useState(() => new Date());
 
   if (usage.kind === "loading") {
-    return (
-      <p role="status" className="py-12 text-center text-muted-foreground">
-        Loading usage…
-      </p>
-    );
+    return <LoadingState label="Loading usage…" />;
   }
   if (usage.kind === "error") {
     return (
@@ -301,9 +298,7 @@ export function UsagePage() {
             </Card>
           </>
         ) : dash.kind === "loading" ? (
-          <p role="status" className="text-muted-foreground xl:col-span-12">
-            Loading the dashboard…
-          </p>
+          <LoadingState label="Loading the dashboard…" className="py-12 xl:col-span-12" />
         ) : null}
       </div>
     </>

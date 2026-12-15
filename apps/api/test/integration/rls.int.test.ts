@@ -210,8 +210,8 @@ describe.skipIf(!!reason)("RLS (dev database, rolled back)", () => {
         select code, monthly_fee_zar::text, status from public.plan_catalog where version = 1 order by plan_catalog.monthly_fee_zar`;
       expect(rows.map((r) => [r.code, r.monthly_fee_zar, r.status])).toEqual([
         ["essential", "2999.00", "draft"],
-        ["professional", "7500.00", "draft"],
-        ["business", "15000.00", "draft"],
+        ["professional", "7499.00", "draft"],
+        ["business", "14999.00", "draft"],
       ]);
       expect(await db.attempt(() => db.conn`update public.plan_catalog set monthly_fee_zar = 0`)).toEqual({
         ok: false,

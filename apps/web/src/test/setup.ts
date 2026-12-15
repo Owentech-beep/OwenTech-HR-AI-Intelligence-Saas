@@ -14,8 +14,8 @@ afterEach(() => {
 });
 
 /**
- * jsdom has no IntersectionObserver (Motion's whileInView uses it). This stand-in reports every observed
- * element as visible straight away, so scroll-reveal content renders in tests.
+ * jsdom has no IntersectionObserver (Motion's whileInView and useInView use it). This stand-in reports every
+ * observed element as visible right after it is observed, so scroll-reveal content renders in tests.
  */
 class VisibleIntersectionObserver implements IntersectionObserver {
   readonly root = null;
@@ -24,21 +24,25 @@ class VisibleIntersectionObserver implements IntersectionObserver {
   readonly thresholds = [0];
   constructor(private readonly callback: IntersectionObserverCallback) {}
   observe(target: Element) {
-    const rect = target.getBoundingClientRect();
-    this.callback(
-      [
-        {
-          target,
-          isIntersecting: true,
-          intersectionRatio: 1,
-          boundingClientRect: rect,
-          intersectionRect: rect,
-          rootBounds: null,
-          time: 0,
-        },
-      ],
-      this,
-    );
+    // Asynchronously, as browsers do: Motion's useInView({ once }) stops observing from inside the callback
+    // and breaks if the callback runs during observe() itself.
+    queueMicrotask(() => {
+      const rect = target.getBoundingClientRect();
+      this.callback(
+        [
+          {
+            target,
+            isIntersecting: true,
+            intersectionRatio: 1,
+            boundingClientRect: rect,
+            intersectionRect: rect,
+            rootBounds: null,
+            time: 0,
+          },
+        ],
+        this,
+      );
+    });
   }
   unobserve() {}
   disconnect() {}

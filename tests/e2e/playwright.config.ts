@@ -42,7 +42,9 @@ export default defineConfig({
       name: "journeys",
       testMatch: /.*\.spec\.ts/,
       dependencies: ["setup"],
-      use: { ...devices["Desktop Chrome"] },
+      // E2E_BROWSER_CHANNEL=chrome (or msedge) uses the installed, signed browser instead of Playwright's own
+      // download, for machines where Windows app control blocks the downloaded one.
+      use: { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL || undefined },
     },
   ],
   webServer: [

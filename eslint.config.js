@@ -8,6 +8,9 @@ export default tseslint.config(
     ignores: [
       "**/dist/**",
       "**/coverage/**",
+      // Generated Playwright output (git-ignored).
+      "playwright-report/**",
+      "test-results/**",
       "**/node_modules/**",
       "docs/spec/**",
       // Third-party agent skills (npx skills, see skills-lock.json): not our code.

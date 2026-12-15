@@ -27,6 +27,7 @@ import {
   shortDate,
   updateRequest,
 } from "../lib/requests";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 const fieldClass =
   "mt-1 block min-h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none disabled:opacity-60";
@@ -126,9 +127,7 @@ export function RequestDetailPage() {
     return (
       <div className="space-y-4">
         {back}
-        <p role="status" className="py-12 text-center text-muted-foreground">
-          Loading request…
-        </p>
+        <LoadingState label="Loading request…" />
       </div>
     );
   }

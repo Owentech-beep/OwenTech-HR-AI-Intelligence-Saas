@@ -1,33 +1,7 @@
-import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { animate, useReducedMotion } from "motion/react";
 import { ArrowUpRight } from "lucide-react";
 import { Card } from "./Card";
-import { EASE_OUT } from "./motion";
-
-function useCountUp(to: number): number {
-  const reduce = useReducedMotion();
-  const [v, setV] = useState(reduce ? to : 0);
-  const cur = useRef(reduce ? to : 0);
-  useEffect(() => {
-    if (reduce) {
-      cur.current = to;
-      return;
-    }
-    const c = animate(cur.current, to, {
-      duration: 1.4,
-      delay: 0.3,
-      ease: EASE_OUT,
-      onUpdate: (x) => {
-        cur.current = x;
-        setV(x);
-      },
-    });
-    return () => c.stop();
-  }, [to, reduce]);
-  // With reduced motion the number is shown as-is, no animation.
-  return reduce ? to : v;
-}
+import { useCountUp } from "./useCountUp";
 
 interface StatCardProps {
   label: string;

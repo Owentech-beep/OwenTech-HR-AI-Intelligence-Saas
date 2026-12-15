@@ -31,6 +31,7 @@ import {
 } from "../lib/usage";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { IncidentsCard } from "../components/platform/IncidentsCard";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 const inputClass =
   "mt-1 block min-h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-foreground focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:outline-none aria-invalid:border-danger";
@@ -420,11 +421,7 @@ export function PlatformPage() {
     );
   }
   if (data.kind === "loading") {
-    return (
-      <p role="status" className="py-12 text-center text-muted-foreground">
-        Loading the platform overview…
-      </p>
-    );
+    return <LoadingState label="Loading the platform overview…" />;
   }
   if (data.kind === "error") {
     return (

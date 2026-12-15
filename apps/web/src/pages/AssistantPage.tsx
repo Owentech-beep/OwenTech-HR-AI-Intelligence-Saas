@@ -29,6 +29,7 @@ import {
   setConversationStatus,
 } from "../lib/assistant";
 import { fetchEntitlements } from "../lib/usage";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 /** Example questions on the empty state: generic HR topics, no company data. */
 export const EXAMPLE_QUESTIONS = [
@@ -394,11 +395,7 @@ export function AssistantPage() {
             className="fy-scroll -mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-2"
             aria-live="polite"
           >
-            {conversationId && !current ? (
-              <p role="status" className="py-12 text-center text-muted-foreground">
-                Loading conversation…
-              </p>
-            ) : null}
+            {conversationId && !current ? <LoadingState label="Loading conversation…" /> : null}
 
             {current?.kind === "error" ? (
               <Notice tone="error" title="Conversation unavailable">

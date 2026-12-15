@@ -14,6 +14,7 @@ import { Notice } from "../Notice";
 import { primaryButton, rowButton, secondaryButton } from "../buttons";
 import { Card, CardTitle } from "../ui/Card";
 import { Segmented } from "../ui/Segmented";
+import { LoadingState } from "../ui/LumaSpin";
 
 /* Severity is shown with an icon AND a word, never colour alone. */
 const SEVERITY_LOOK: Record<IncidentSeverity, { icon: LucideIcon; className: string }> = {
@@ -168,9 +169,7 @@ export function IncidentsCard({ onChanged }: { onChanged: () => void }) {
       {failed ? (
         <p className="mt-4 text-sm text-muted-foreground">Incidents couldn’t load. Try again in a moment.</p>
       ) : list === null ? (
-        <p role="status" className="mt-4 text-sm text-muted-foreground">
-          Loading incidents…
-        </p>
+        <LoadingState label="Loading incidents…" size="compact" className="mt-4 py-4" />
       ) : list.length === 0 ? (
         <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
           <CircleCheck aria-hidden="true" className="size-4 text-brand-text" />

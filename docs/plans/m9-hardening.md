@@ -216,3 +216,20 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
     names, and two faults in the new tests themselves).
   - **Still flaky:** the web unit test "landing page with live pricing" failed once more in a full parallel run
     and passed alone (19/19) and in the next full run (208/208), even with the 5 s wait. Not fixed yet.
+- **UI change requested by Owen (2026-12-15): loader, pricing layout and prices ending in 999.**
+  - Loader: the "Luma spin" component (21st) as `components/ui/LumaSpin.tsx` (`LumaSpin` + `LoadingState`), in the
+    brand green, animation in `index.css` (its inline `<style jsx>` is Next.js-only and the CSP blocks inline
+    styles). Used by the 20 page and panel loading messages; the visible text stays and is what screen readers
+    read; it stands still with reduced motion.
+  - Pricing: the 21st "Pricing" component's layout in the Fernly theme (recommended card raised in the middle,
+    side cards leaning in on desktop, price counting up into view, divider, button, small print). No annual switch
+    (Owen's choice: monthly only, no annual billing yet), so no confetti. NumberFlow was not used: its styles need
+    CSP exceptions, and the existing Motion count-up does the job. The badge says "Recommended", not "Popular":
+    with no customers yet, "popular" would be an invented claim.
+  - Prices: migration `0019_plan_prices_999.sql` sets Professional R7,499 (was R7,500) and Business R14,999 (was
+    R15,000); Essential stays R2,999. Only the old placeholder values are changed. Applied to dev on 2026-12-15.
+  - Test-only: the unit tests' IntersectionObserver stand-in now reports asynchronously like a browser (Motion's
+    `useInView({ once })` broke on the synchronous one).
+  - E2E: `E2E_BROWSER_CHANNEL=chrome` (or `msedge`) runs the journeys in the installed, signed browser. On
+    2026-12-15 Windows app control started blocking Playwright's downloaded Chrome ("An Application Control policy
+    has blocked this file"); it was not bypassed.
