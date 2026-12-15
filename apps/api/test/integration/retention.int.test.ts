@@ -66,8 +66,6 @@ describe.skipIf(!!reason)("M9 conversation retention on Postgres (dev database, 
       select count(*)::int as n from ${db.conn(`public.${table}`)} where ${db.conn(column)} = ${id}`;
     return r!.n;
   };
-  const purge = (months: number, batch: number) =>
-    db.attempt(() => new PgRetentionStore(db.database).purgeExpired(months, batch));
 
   beforeAll(async () => {
     db = await openRollbackDatabase();
@@ -173,7 +171,11 @@ describe.skipIf(!!reason)("M9 conversation retention on Postgres (dev database, 
 
   it("refuses retention months outside 1..120", async () => {
     for (const months of [0, -1, 121]) {
-      expect(await purge(months, 10), String(months)).toEqual({ ok: false, code: "22023" });
+      const res = await db.attempt(async () => {
+        await db.conn`set local role app_worker`;
+        return db.conn`select * from app.purge_expired_conversations(${months}::integer, 10)`;
+      });
+      expect(res, String(months)).toEqual({ ok: false, code: "22023" });
     }
   });
 
