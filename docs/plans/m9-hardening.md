@@ -110,5 +110,18 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
   - The test harness can now take the real `PgUsageStore` (`usageStore` option).
   - The database run adds a rolled-back price row for the fake embedder: the assistant rightly refuses to call
     an unpriced model.
+- **Step 2 (written 2026-12-15, proven only once CI runs on GitHub): CI database job and secret scan.**
+  - New CI job `database`: a throwaway Postgres 17 + pgvector 0.8 container (the dev project's versions),
+    `database/ci/supabase-stand-in.sql`, all migrations (applied twice, to prove re-running changes nothing),
+    then `npm run test:integration` (database and tenant-isolation tests). Never touches Supabase.
+  - The stand-in makes `postgres` a non-superuser owner, as on Supabase (checked on dev: superuser = false). A
+    superuser would bypass row-level security and hide RLS bugs. It also copies Supabase's default grants to
+    `anon`/`authenticated`, so the tests prove our migrations revoke them.
+  - In CI, a missing database URL now fails the run instead of quietly skipping every database test.
+  - New CI job `secret-scan`: gitleaks v8.30.1 (release checksum verified) over the whole git history, with
+    findings redacted. `.gitleaks.toml` allowlists only the two test files that hold fake keys on purpose
+    (audit and incident sanitiser tests).
+  - Not tried locally: this machine has no Docker and its Postgres installs have no pgvector, and running the
+    downloaded scanner locally was blocked by the session's safety checks. The first GitHub run is the proof.
 - **Flaky web test fixed:** "landing page with live pricing" failed once under a full parallel run because
   Testing Library waits only 1 s for a lazily loaded page. The shared web test setup now waits up to 5 s.

@@ -1,0 +1,12 @@
+# gitleaks (secret scan of the whole git history, CI job "secret-scan"). Default rules, plus a narrow allowlist.
+title = "OwenTech HR Intelligence"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake keys and tokens that tests feed to the sanitisers, to prove they are stripped. Not real secrets."
+paths = [
+  '''^apps/api/src/audit/audit\.test\.ts$''',
+  '''^apps/api/src/incidents/payload\.test\.ts$''',
+]
