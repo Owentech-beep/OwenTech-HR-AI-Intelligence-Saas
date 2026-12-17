@@ -25,7 +25,7 @@ services:
       - key: APP_URL
         value: "https://owentech-hr-web-staging.onrender.com"
       - key: SUPABASE_URL
-        value: "https://replace-me.supabase.co"
+        value: "https://ahzjzdgtvqqggxidfcpy.supabase.co"
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: DATABASE_URL
@@ -58,13 +58,13 @@ services:
       - key: VITE_API_URL
         value: "https://owentech-hr-api-staging.onrender.com"
       - key: VITE_SUPABASE_URL
-        value: "https://replace-me.supabase.co"
+        value: "https://ahzjzdgtvqqggxidfcpy.supabase.co"
       - key: VITE_SUPABASE_ANON_KEY
         sync: false
     headers:
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' https://owentech-hr-api-staging.onrender.com https://replace-me.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; worker-src 'none'; upgrade-insecure-requests"
+        value: "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' https://owentech-hr-api-staging.onrender.com https://ahzjzdgtvqqggxidfcpy.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; worker-src 'none'; upgrade-insecure-requests"
       - path: /*
         name: Strict-Transport-Security
         value: "max-age=31536000"
