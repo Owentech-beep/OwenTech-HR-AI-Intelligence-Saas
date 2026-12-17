@@ -302,3 +302,8 @@ Please answer §4.1–4.9 (a "yes to all recommendations" is fine), plus:
       through environment variables (no script injection); permissions are read-only; nothing is uploaded.
     - Open question for Owen: the repository is public, while section A of `decisions-for-owen.md` asked for a
       private one. Intended?
+- **Step 5 (2026-12-17, with Owen): accounts and first deploy.**
+  - GitHub environment `staging` created, deployments limited to the `main` branch (security review, step 4);
+    checked with the runbook's `gh api` command.
+  - Supabase staging project created by Owen (`eu-west-1`, free, sign-ups off), ref `ahzjzdgtvqqggxidfcpy`;
+    `deploy/staging.json` and `render.yaml` filled in; `render:blueprint --check --ready` passes.
