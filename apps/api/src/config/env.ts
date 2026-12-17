@@ -92,6 +92,15 @@ const envSchema = z.object({
   // M10: set by Render to the deployed commit. Shown shortened by /health/live; an odd value is ignored, never
   // a reason to refuse to start.
   RENDER_GIT_COMMIT: z.string().optional(),
+  // M10 (Owen, 2026-12-17): on staging's free Render plan (no free background workers) the API also runs the
+  // background work. Never in production, where the worker is its own paid service.
+  RUN_WORKER_IN_API: z.preprocess(
+    blankAsUnset,
+    z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -118,6 +127,9 @@ export function requireServerSecrets(env: Env): ServerEnv {
   if (env.NODE_ENV === "staging" || env.NODE_ENV === "production") {
     const plain = (["APP_URL", "SUPABASE_URL"] as const).filter((k) => !env[k]!.startsWith("https://"));
     if (plain.length) throw new Error(`Must use https:// in ${env.NODE_ENV}: ${plain.join(", ")}`);
+  }
+  if (env.NODE_ENV === "production" && env.RUN_WORKER_IN_API) {
+    throw new Error("RUN_WORKER_IN_API is for staging only: production runs the worker as its own service");
   }
   return env as ServerEnv;
 }

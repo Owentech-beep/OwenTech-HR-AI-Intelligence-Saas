@@ -21,6 +21,7 @@ import { PgUsageStore } from "./usage/pg-store";
 import { createIncidentRecorder } from "./incidents/recorder";
 import { PgIncidentWriteStore, PgPlatformIncidentStore } from "./incidents/pg-store";
 import { createIncidentService } from "./incidents/service";
+import { BackgroundWorkRefused, startBackgroundWork, type BackgroundWork } from "./worker/start";
 
 const env = requireServerSecrets(loadEnv());
 const logger = createLogger(env.LOG_LEVEL);
@@ -164,6 +165,24 @@ try {
   if (strictEnv) process.exit(1);
 }
 
+// M10: staging on Render's free plan has no separate worker service, so the API runs the background work too,
+// with its own database pool and "worker" log label. Refusals stop the API as well: staging without the
+// worker would accept uploads it never processes.
+let background: BackgroundWork | null = null;
+if (env.RUN_WORKER_IN_API) {
+  const workerLogger = createLogger(env.LOG_LEVEL, "worker");
+  try {
+    background = await startBackgroundWork(env, workerLogger);
+    logger.info("background work runs inside the API (RUN_WORKER_IN_API)");
+  } catch (err) {
+    if (err instanceof BackgroundWorkRefused) {
+      workerLogger.fatal(`refusing to start: ${err.message}`);
+      process.exit(1);
+    }
+    throw err;
+  }
+}
+
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, "API listening");
 });
@@ -171,9 +190,12 @@ const server = app.listen(env.PORT, () => {
 function shutdown(signal: string) {
   logger.info({ signal }, "shutting down");
   server.close(() => {
-    database.close().finally(() => process.exit(0));
+    Promise.resolve(background?.stop())
+      .finally(() => database.close())
+      .finally(() => process.exit(0));
   });
-  setTimeout(() => process.exit(1), 10_000).unref();
+  // The background work may be finishing a document (up to the worker's own 30 s).
+  setTimeout(() => process.exit(1), background ? 30_000 : 10_000).unref();
 }
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));

@@ -5,11 +5,12 @@
 # production needs Owen's approval and the POPIA review. Deploys come only from the manual
 # "Deploy staging" GitHub workflow, which runs the migrations first (autoDeployTrigger "off").
 # Every `sync: false` value is a secret Render asks for once, in its dashboard.
+# Tier: free (until the first customer). The API also runs the background work (RUN_WORKER_IN_API).
 services:
   - type: web
     name: owentech-hr-api-staging
     runtime: node
-    plan: 0.5c-512mb
+    plan: free
     region: frankfurt
     branch: "main"
     autoDeployTrigger: "off"
@@ -33,31 +34,8 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
-
-  - type: worker
-    name: owentech-hr-worker-staging
-    runtime: node
-    plan: 0.5c-512mb
-    region: frankfurt
-    branch: "main"
-    autoDeployTrigger: "off"
-    buildCommand: npm ci && npm run build -w @owentech/api
-    startCommand: npm run start:worker -w @owentech/api
-    envVars:
-      - key: NODE_VERSION
-        value: "24"
-      - key: NODE_ENV
-        value: "staging"
-      - key: APP_URL
-        value: "https://owentech-hr-web-staging.onrender.com"
-      - key: SUPABASE_URL
-        value: "https://replace-me.supabase.co"
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: DATABASE_URL
-        sync: false
-      - key: VOYAGE_API_KEY
-        sync: false
+      - key: RUN_WORKER_IN_API
+        value: "true"
       - key: N8N_INCIDENT_WEBHOOK_URL
         sync: false
       - key: N8N_WEBHOOK_SHARED_SECRET

@@ -84,7 +84,7 @@ first paying customer, with offboarding).
 2. **Staging database: a new, separate Supabase project** (free tier; your account then has 2 projects, the
    free limit, so production will need the Pro plan anyway). Alternative: reuse the dev project as staging
    (ADR-002 allows it until M9). Separate is safer: smoke tests and journeys on staging can't disturb dev, and
-   it rehearses exactly what production setup will be. Same region as dev.
+   it rehearses exactly what production setup will be. Same region as dev: `eu-west-1` (Ireland).
 3. **Render region: whichever is closest to the Supabase region** (the API talks to the database on every
    request; that distance matters more than the distance to users). Tell me the dev project's region
    (Supabase dashboard → Project Settings → General) and I'll match it, likely Frankfurt.
@@ -214,3 +214,18 @@ Please answer §4.1–4.9 (a "yes to all recommendations" is fine), plus:
   - Still to fill in before the first deploy: `supabaseUrl` (the staging project) and the region, which waits
     for Owen's answer on the dev project's region (Render can't change it later).
   - Checks: format, lint, typecheck clean; unit tests shared 74/74, API 577/577, web 212/212; builds pass.
+- **Owen, 2026-12-17: Render's free tier until the first customer** (replaces §4.1's two paid instances for
+  now). Render has no free background workers, so on staging the API also runs the background work:
+  - `RUN_WORKER_IN_API=true` makes the API start the same document jobs, incident notifier and retention job as
+    the worker process (`apps/api/src/worker/start.ts`, now shared by both), with its own database pool and the
+    `worker` log label. Any start-up refusal (no Voyage key, no alert settings, unsafe database login) stops the
+    API too: staging without its worker would accept uploads it never processes. Refused in production.
+  - `deploy/staging.json` has `tier: "free"`: `render.yaml` then has two services (free API with the worker's
+    settings, free static web) and no worker service. `tier: "paid"` restores the separate paid worker.
+  - Free web services sleep after 15 idle minutes (about a minute to wake); the uptime monitor's 5-minute check
+    keeps the API awake, within Render's 750 free hours a month. Jobs wait while it sleeps.
+  - Tried locally against dev: the API logged the worker, notifier and retention starting; `/health/live` and
+    `/health/ready` answered ok/ready.
+  - Region: dev is `eu-west-1` (Ireland); Render has no Irish region, so Frankfurt stays; the staging Supabase
+    project goes in `eu-west-1` too.
+  - **Before the first customer:** switch to `tier: "paid"` (separate worker), as remembered for Owen.

@@ -16,6 +16,7 @@ const committedConfig = stagingConfigSchema.parse(
 
 const config: StagingConfig = {
   region: "frankfurt",
+  tier: "paid",
   branch: "main",
   services: { api: "acme-api-staging", worker: "acme-worker-staging", web: "acme-web-staging" },
   apiUrl: "https://acme-api-staging.example.test",
@@ -93,6 +94,7 @@ describe("render.yaml (staging Blueprint, M10)", () => {
   it("never deploys on its own: deploys come from the workflow, after migrations", () => {
     const yaml = renderBlueprint(config);
     expect(yaml.match(/autoDeployTrigger: "off"/g)).toHaveLength(3);
+    expect(renderBlueprint({ ...config, tier: "free" }).match(/autoDeployTrigger: "off"/g)).toHaveLength(2);
     expect(yaml).not.toMatch(/autoDeploy: /);
   });
 
@@ -104,6 +106,7 @@ describe("render.yaml (staging Blueprint, M10)", () => {
       { ...config, apiUrl: "http://acme-api-staging.example.test" },
       { ...config, region: "johannesburg" },
       { ...config, extra: true },
+      { ...config, tier: "hobby" },
     ];
     for (const c of bad) expect(stagingConfigSchema.safeParse(c).success, JSON.stringify(c)).toBe(false);
     expect(() => renderBlueprint(bad[0] as StagingConfig)).toThrow();
@@ -114,5 +117,31 @@ describe("render.yaml (staging Blueprint, M10)", () => {
     expect(placeholdersIn({ ...config, supabaseUrl: "https://replace-me.supabase.co" })).toEqual([
       "supabaseUrl",
     ]);
+  });
+
+  it("free tier: no separate worker; the free API runs the background work with the worker's settings", () => {
+    const yaml = renderBlueprint({ ...config, tier: "free" });
+    expect(yaml).not.toContain(config.services.worker);
+    expect(yaml).not.toContain("type: worker");
+    expect(yaml).not.toContain("0.5c-512mb");
+    expect(yaml).toMatch(new RegExp(`name: ${config.services.api}\\n {4}runtime: node\\n {4}plan: free\\n`));
+    const api = envOf(yaml, config.services.api);
+    expect(api.get("RUN_WORKER_IN_API")).toBe("true");
+    for (const key of ["N8N_INCIDENT_WEBHOOK_URL", "N8N_WEBHOOK_SHARED_SECRET", "EMAIL_PROVIDER_API_KEY"]) {
+      expect(api.get(key), key).toBe("secret");
+    }
+    expect(envOf(yaml, config.services.web).has("RUN_WORKER_IN_API")).toBe(false);
+  });
+
+  it("paid tier: a separate paid worker, and the API doesn't run the background work", () => {
+    const yaml = renderBlueprint(config);
+    expect(yaml.match(/plan: 0\.5c-512mb/g)).toHaveLength(2);
+    expect(yaml).toContain(`  - type: worker\n    name: ${config.services.worker}\n`);
+    expect(envOf(yaml, config.services.api).has("RUN_WORKER_IN_API")).toBe(false);
+  });
+
+  it("staging's committed config is on the free tier in Frankfurt (closest to Supabase eu-west-1)", () => {
+    expect(committedConfig.tier).toBe("free");
+    expect(committedConfig.region).toBe("frankfurt");
   });
 });

@@ -1,6 +1,7 @@
 {
-  "$comment": "STAGING only (M10). Public values; secrets go in the Render and GitHub dashboards, never here. After editing, run `npm run render:blueprint` to regenerate render.yaml. Values containing 'replace-me' must be filled in before the first deploy. The region can't be changed once the services exist.",
+  "$comment": "STAGING only (M10). Public values; secrets go in the Render and GitHub dashboards, never here. After editing, run `npm run render:blueprint` to regenerate render.yaml. Values containing 'replace-me' must be filled in before the first deploy. The region can't be changed once the services exist: frankfurt is the closest Render region to the Supabase projects (eu-west-1, Ireland). tier: free until the first customer (Owen, 2026-12-17), then paid.",
   "region": "frankfurt",
+  "tier": "free",
   "branch": "main",
   "services": {
     "api": "owentech-hr-api-staging",
