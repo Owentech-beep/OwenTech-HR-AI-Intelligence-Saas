@@ -1,0 +1,142 @@
+name: Deploy staging
+
+# M10 (docs/plans/m10-staging.md): the only way code reaches staging, since render.yaml sets
+# autoDeployTrigger "off". Manual: Actions → "Deploy staging" → Run workflow.
+#   1. Picks a commit that is on main and passed CI (default: main's latest; an older main commit rolls back).
+#   2. Refuses while deploy/staging.json has placeholders or render.yaml is out of date.
+#   3. Runs the migrations on the staging database (forward-only), after checking the secret is staging's.
+#   4. Asks Render to deploy that exact commit, waits until the API and the web app report it, then runs the
+#      smoke tests.
+# There is no production workflow. Secrets live in the GitHub environment "staging" (names in
+# docs/deployment-runbook.md); the database owner login never goes to Render.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Commit to deploy (empty = latest on main; an older commit on main rolls back)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Choose the commit (on main, CI passed)
+        id: commit
+        env:
+          INPUT_COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "$INPUT_COMMIT" ]; then
+            sha=$(git rev-parse HEAD)
+          else
+            if ! [[ "$INPUT_COMMIT" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+              echo "::error::commit must be a git commit hash"; exit 1
+            fi
+            sha=$(git rev-parse --verify --quiet "${INPUT_COMMIT}^{commit}") || {
+              echo "::error::commit $INPUT_COMMIT was not found"; exit 1; }
+          fi
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main"; exit 1; }
+          passed=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${sha}&status=success" \
+            --jq '.total_count')
+          [ "$passed" -gt 0 ] || { echo "::error::CI has not passed for $sha"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "short=${sha:0:7}" >> "$GITHUB_OUTPUT"
+          echo "Deploying $sha"
+
+      - name: Check out that commit
+        run: git checkout --quiet "${{ steps.commit.outputs.sha }}"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Staging settings are complete and render.yaml is current
+        run: npm run render:blueprint -- --check --ready
+
+      - name: The database secret points at the staging project
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: node scripts/assert-staging-target.mjs STAGING_DATABASE_URL
+
+      - name: Migrations (forward-only)
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          NODE_ENV: staging
+        run: npm run db:migrate
+
+      - name: Deploy that commit on Render
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          HOOK_API: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
+          HOOK_WEB: ${{ secrets.RENDER_DEPLOY_HOOK_WEB }}
+          HOOK_WORKER: ${{ secrets.RENDER_DEPLOY_HOOK_WORKER }}
+        run: |
+          set -euo pipefail
+          tier=$(node -p 'require("./deploy/staging.json").tier')
+          services=(API WEB)
+          if [ "$tier" = "paid" ]; then services+=(WORKER); fi
+          for s in "${services[@]}"; do
+            var="HOOK_$s"
+            url="${!var}"
+            [ -n "$url" ] || { echo "::error::secret RENDER_DEPLOY_HOOK_$s is not set"; exit 1; }
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${url}&ref=${SHA}")
+            echo "$s: Render answered HTTP $code"
+            [[ "$code" =~ ^20[02]$ ]] || { echo "::error::Render refused the $s deploy (HTTP $code)"; exit 1; }
+          done
+
+      - name: Wait until staging runs that commit (up to 25 minutes)
+        env:
+          SHORT: ${{ steps.commit.outputs.short }}
+        run: |
+          set -uo pipefail
+          api=$(node -p 'new URL(require("./deploy/staging.json").apiUrl).origin')
+          web=$(node -p 'new URL(require("./deploy/staging.json").webUrl).origin')
+          for _ in $(seq 1 100); do
+            a=$(curl -fsS --max-time 30 "$api/api/v1/health/live" 2>/dev/null \
+              | grep -o '"version":"[0-9a-f]*"' | grep -o '[0-9a-f]\{7\}' || true)
+            w=$(curl -fsS --max-time 30 "$web/" 2>/dev/null \
+              | grep -o 'name="app-version" content="[0-9a-f]*"' | grep -o '[0-9a-f]\{7\}' || true)
+            echo "API ${a:-?}, web ${w:-?} (want $SHORT)"
+            if [ "$a" = "$SHORT" ] && [ "$w" = "$SHORT" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "::error::staging didn't report $SHORT within 25 minutes (see the deploy logs in Render)"
+          exit 1
+
+      - name: Smoke tests
+        run: npm run smoke -- staging --expect-version "${{ steps.commit.outputs.sha }}"
+
+      - name: Summary
+        if: always()
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          {
+            echo "### Deploy staging"
+            echo "- Commit: \`${SHA:-not chosen}\`"
+            echo "- Result: ${{ job.status }}"
+            echo "- Rollback: run this workflow again with an earlier commit on main (docs/deployment-runbook.md)."
+          } >> "$GITHUB_STEP_SUMMARY"

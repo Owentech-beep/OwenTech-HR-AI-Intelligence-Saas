@@ -1,0 +1,129 @@
+name: Restore drill (staging)
+
+# M10 (docs/plans/m10-staging.md §4.7): proves a backup of staging can be restored, and how long it takes.
+# Manual: Actions → "Restore drill (staging)" → Run workflow.
+#   1. Builds an empty database with staging's schema inside this run (Supabase stand-in + our migrations).
+#   2. Dumps staging's data (synthetic only) and restores it there.
+#   3. Compares the row count of every table; any difference fails the drill.
+# The dump exists only on this run's temporary disk and is deleted at the end; nothing is uploaded. Staging is
+# only read. On Supabase's free plan there are no downloadable daily backups, so this logical dump is staging's
+# backup; production adds Supabase Pro's daily backups (docs/deployment-runbook.md).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore-drill
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    name: Restore staging into a throwaway database
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # The throwaway database in this run (same setup as CI's database job).
+      MIGRATION_DATABASE_URL: postgres://postgres:ci-only-not-a-secret@localhost:5432/postgres
+      LOCAL_ADMIN_URL: postgres://supabase_admin:ci-only-not-a-secret@localhost:5432/postgres
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: The database secret points at the staging project
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: node scripts/assert-staging-target.mjs STAGING_DATABASE_URL
+
+      - name: Postgres 17 client tools (same major version as Supabase)
+        run: |
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Empty database with staging's schema
+        run: |
+          set -euo pipefail
+          psql "$LOCAL_ADMIN_URL" -v ON_ERROR_STOP=1 -q -f database/ci/supabase-stand-in.sql
+          npm run db:migrate
+          # Migrations seed reference rows (plans, prices); the restore brings staging's own copy of them.
+          psql "$LOCAL_ADMIN_URL" -v ON_ERROR_STOP=1 -q -c "
+            do \$\$ declare t text; begin
+              for t in select tablename from pg_tables where schemaname = 'public' and tablename <> 'schema_migrations'
+              loop execute format('truncate table public.%I cascade', t); end loop;
+            end \$\$;"
+
+      - name: Back up staging and restore the copy here
+        id: restore
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          bin=/usr/lib/postgresql/17/bin
+          dump="$RUNNER_TEMP/staging-data.sql"
+          trap 'rm -f "$dump"' EXIT
+          start=$(date +%s)
+          "$bin/pg_dump" "$STAGING_DATABASE_URL" --data-only --schema=public \
+            --exclude-table=public.schema_migrations --disable-triggers --no-owner --no-privileges -f "$dump"
+          dumped=$(date +%s)
+          "$bin/psql" "$LOCAL_ADMIN_URL" -v ON_ERROR_STOP=1 -q -f "$dump" > /dev/null
+          restored=$(date +%s)
+          echo "size=$(du -h "$dump" | cut -f1)" >> "$GITHUB_OUTPUT"
+          echo "dump_s=$((dumped - start))" >> "$GITHUB_OUTPUT"
+          echo "restore_s=$((restored - dumped))" >> "$GITHUB_OUTPUT"
+
+      - name: Every table has the same number of rows
+        id: compare
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          counts="select table_name || ' ' || (xpath('/row/c/text()', query_to_xml(
+                    format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text
+                  from information_schema.tables
+                  where table_schema = 'public' and table_type = 'BASE TABLE' and table_name <> 'schema_migrations'
+                  order by table_name"
+          /usr/lib/postgresql/17/bin/psql "$STAGING_DATABASE_URL" -tA -c "$counts" > "$RUNNER_TEMP/staging.txt"
+          /usr/lib/postgresql/17/bin/psql "$LOCAL_ADMIN_URL" -tA -c "$counts" > "$RUNNER_TEMP/restored.txt"
+          echo "tables=$(wc -l < "$RUNNER_TEMP/staging.txt")" >> "$GITHUB_OUTPUT"
+          echo "rows=$(awk '{s += $2} END {print s}' "$RUNNER_TEMP/staging.txt")" >> "$GITHUB_OUTPUT"
+          if ! diff -u "$RUNNER_TEMP/staging.txt" "$RUNNER_TEMP/restored.txt"; then
+            echo "::error::row counts differ (if staging was in use during the drill, run it again when quiet)"
+            exit 1
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Restore drill (staging)"
+            echo "- Result: ${{ job.status }}"
+            echo "- Tables compared: ${{ steps.compare.outputs.tables || 'n/a' }}, rows: ${{ steps.compare.outputs.rows || 'n/a' }}"
+            echo "- Dump: ${{ steps.restore.outputs.dump_s || '?' }} s (${{ steps.restore.outputs.size || '?' }}), restore: ${{ steps.restore.outputs.restore_s || '?' }} s"
+            echo "- The copy was deleted with this run's disk; nothing was uploaded."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -244,3 +244,23 @@ Please answer §4.1–4.9 (a "yes to all recommendations" is fine), plus:
     failing cases (wrong commit, missing header, wrong CORS origin, rewrite swallowing files, API down).
   - Unchanged: the E2E fence stays dev-only; running the journeys against staging is designed in step 5.
   - Checks: format, lint, typecheck clean; unit tests shared 74/74, API 599/599, web 212/212; builds pass.
+- **Step 3 done (2026-12-17): "Deploy staging" and "Restore drill" workflows (manual only).**
+  - `.github/workflows/deploy-staging.yml`: deploys a commit that is on `main` and passed CI (default: the
+    latest; an older one rolls back); refuses while `deploy/staging.json` has placeholders or `render.yaml` is
+    stale (`render:blueprint --check --ready`); checks that `STAGING_DATABASE_URL` points at the staging project
+    (`scripts/assert-staging-target.mjs`, same fence); migrates; calls Render's deploy hooks with `ref=<commit>`
+    (the worker's too on the paid tier); waits up to 25 minutes until the API and the web app both report the
+    commit; runs the smoke tests with `--expect-version`.
+  - The web app now carries the deployed commit as `<meta name="app-version">` (from Render's
+    `RENDER_GIT_COMMIT` at build time; odd values add nothing), and the smoke tests check it. If Render turns
+    out not to set that variable for static builds, the first deploy's wait step will show it; fixed then.
+  - `.github/workflows/restore-drill.yml`: builds an empty database with staging's schema inside the run (stand-in
+    - migrations, seeded rows truncated), `pg_dump --data-only` of staging's `public` schema with Postgres 17
+      tools, restores it, compares every table's row count, reports times and size. The dump stays on the run's
+      temporary disk; nothing is uploaded.
+  - `docs/deployment-runbook.md` (first version): what runs where, every secret's name and where it goes
+    (database URLs are Supabase's pooler strings, which work everywhere; GitHub's runners have no IPv6), deploy, roll
+    back, restore, waking a paused project.
+  - Not tried yet: both workflows need the staging accounts and secrets (step 5). Checked here: both files parse
+    as YAML, the version parsing and commit-input checks behave on sample answers, the staging check passes only
+    a staging-project URL (tried with a temporary test ref).

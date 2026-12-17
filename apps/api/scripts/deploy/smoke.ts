@@ -99,6 +99,15 @@ export async function runSmoke(target: SmokeTarget, fetchImpl: Fetch = fetch): P
     return `${Object.keys(expected).length} headers`;
   });
 
+  if (target.expectVersion) {
+    await check("Web app is on the expected commit", async () => {
+      const want = target.expectVersion!.toLowerCase().slice(0, 7);
+      const live = /<meta name="app-version" content="([0-9a-f]{7})"/.exec(indexHtml)?.[1];
+      expect(live === want, `running ${live ?? "an unknown version"}, expected ${want}`);
+      return `version ${live}`;
+    });
+  }
+
   await check("Deep links serve the app (single-page fallback)", async () => {
     const res = await fetchImpl(`${web}/assistant/smoke-test`);
     expect(res.status === 200, `status ${res.status}`);

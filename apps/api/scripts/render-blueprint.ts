@@ -4,6 +4,7 @@
  *
  *   npm run render:blueprint            regenerate render.yaml
  *   npm run render:blueprint -- --check exit 1 if render.yaml is out of date (no changes made)
+ *   add --ready                         also exit 1 while deploy/staging.json holds placeholders (deploy workflow)
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,9 +15,9 @@ const configPath = join(root, "deploy", "staging.json");
 const outPath = join(root, "render.yaml");
 
 const args = process.argv.slice(2);
-const unknown = args.filter((a) => a !== "--check");
+const unknown = args.filter((a) => a !== "--check" && a !== "--ready");
 if (unknown.length) {
-  console.error(`render:blueprint: unknown argument(s): ${unknown.join(", ")}. Supported: --check`);
+  console.error(`render:blueprint: unknown argument(s): ${unknown.join(", ")}. Supported: --check, --ready`);
   process.exit(1);
 }
 
@@ -45,6 +46,10 @@ if (args.includes("--check")) {
 }
 
 const pending = placeholdersIn(parsed.data);
+if (pending.length && args.includes("--ready")) {
+  console.error(`render:blueprint: deploy/staging.json still has placeholders: ${pending.join(", ")}.`);
+  process.exit(1);
+}
 if (pending.length) {
   process.stdout.write(
     `Still to fill in deploy/staging.json before the first deploy: ${pending.join(", ")}.` + "\n",

@@ -9,7 +9,7 @@ import { runSmoke, type SmokeTarget } from "../scripts/deploy/smoke";
 const logger = pino({ level: "silent" });
 const SUPABASE = "https://abcdefghij0123456789.supabase.co";
 const INDEX =
-  '<!doctype html><html><body><div id="root"></div><script type="module" src="/assets/index-abc.js"></script></body></html>';
+  '<!doctype html><html><head><meta name="app-version" content="9f3a2c1" /></head><body><div id="root"></div><script type="module" src="/assets/index-abc.js"></script></body></html>';
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -78,7 +78,7 @@ describe("smoke tests (M10) against a local API and a stand-in static host", () 
     const target = await stack({ commit: "9f3a2c1b0e4d5a6b7c8d9e0f1a2b3c4d5e6f7a8b" });
     const results = await runSmoke({ ...target, expectVersion: "9f3a2c1" });
     expect(failed(results)).toEqual([]);
-    expect(results).toHaveLength(8);
+    expect(results).toHaveLength(9);
   });
 
   it("fail when the API admits a different web origin than the one deployed", async () => {
@@ -91,7 +91,7 @@ describe("smoke tests (M10) against a local API and a stand-in static host", () 
   it("fail when a different commit is live", async () => {
     const target = await stack({ commit: "1111111aaaa" });
     const results = await runSmoke({ ...target, expectVersion: "2222222" });
-    expect(failed(results)).toContain("API is alive (/health/live)");
+    expect(failed(results)).toEqual(["API is alive (/health/live)", "Web app is on the expected commit"]);
   });
 
   it("fail when a security header is missing, naming it", async () => {
