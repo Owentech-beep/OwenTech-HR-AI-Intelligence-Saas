@@ -244,4 +244,3 @@ Please answer §4.1–4.9 (a "yes to all recommendations" is fine), plus:
     failing cases (wrong commit, missing header, wrong CORS origin, rewrite swallowing files, API down).
   - Unchanged: the E2E fence stays dev-only; running the journeys against staging is designed in step 5.
   - Checks: format, lint, typecheck clean; unit tests shared 74/74, API 599/599, web 212/212; builds pass.
-
