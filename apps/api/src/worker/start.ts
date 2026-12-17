@@ -10,7 +10,8 @@ import { createIncidentRecorder } from "../incidents/recorder";
 import { PgIncidentWriteStore, PgOutboxStore } from "../incidents/pg-store";
 import { createNotifier, type Notifier } from "../incidents/notifier";
 import { createRetentionJob } from "../retention/retention";
-import { PgRetentionStore } from "../retention/pg-store";
+import { PgRecordsRetentionStore, PgRetentionStore } from "../retention/pg-store";
+import { createRecordsRetentionJob } from "../retention/records";
 
 /** A start-up check failed: the caller logs the message (names only, never values) and exits. */
 export class BackgroundWorkRefused extends Error {}
@@ -22,9 +23,9 @@ export interface BackgroundWork {
 }
 
 /**
- * The background work (ADR-007): document jobs and emails, the M8 incident notifier and the M9 retention
- * job. Runs in the worker process (`worker.ts`), or, on staging's free Render plan only, inside the API
- * process when RUN_WORKER_IN_API is set (M10, Owen 2026-12-17). Either way it has its own database pool on the
+ * The background work (ADR-007): document jobs and emails, the M8 incident notifier, and the retention jobs
+ * (M9 conversations, M10 HR requests and audit events). Runs in the worker process (`worker.ts`), or, on
+ * staging's free Render plan only, inside the API process when RUN_WORKER_IN_API is set (M10, Owen 2026-12-17). Either way it has its own database pool on the
  * restricted DATABASE_URL login and switches to the RLS-bound app_worker role, as before.
  */
 export async function startBackgroundWork(env: ServerEnv, logger: Logger): Promise<BackgroundWork> {
@@ -131,6 +132,17 @@ export async function startBackgroundWork(env: ServerEnv, logger: Logger): Promi
   });
   retention.start();
   logger.info({ retentionMonths: env.CONVERSATION_RETENTION_MONTHS }, "conversation retention scheduled");
+  // M10 records retention: closed HR requests (with comments) and audit events, never under 36 months.
+  const records = createRecordsRetentionJob({
+    store: new PgRecordsRetentionStore(database),
+    config: { requestMonths: env.HR_REQUEST_RETENTION_MONTHS, auditMonths: env.AUDIT_RETENTION_MONTHS },
+    logger,
+  });
+  records.start();
+  logger.info(
+    { requestMonths: env.HR_REQUEST_RETENTION_MONTHS, auditMonths: env.AUDIT_RETENTION_MONTHS },
+    "records retention scheduled",
+  );
 
   if (!env.EMAIL_PROVIDER_API_KEY || !env.EMAIL_FROM) {
     logger.warn("EMAIL_PROVIDER_API_KEY or EMAIL_FROM is not set: HR request emails are skipped");
@@ -139,7 +151,7 @@ export async function startBackgroundWork(env: ServerEnv, logger: Logger): Promi
   return {
     workerId: worker.workerId,
     async stop() {
-      await Promise.all([worker.stop(), notifier?.stop(), retention.stop()]);
+      await Promise.all([worker.stop(), notifier?.stop(), retention.stop(), records.stop()]);
       await database.close();
     },
   };

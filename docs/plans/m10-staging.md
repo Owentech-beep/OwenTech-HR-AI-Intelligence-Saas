@@ -264,3 +264,41 @@ Please answer §4.1–4.9 (a "yes to all recommendations" is fine), plus:
   - Not tried yet: both workflows need the staging accounts and secrets (step 5). Checked here: both files parse
     as YAML, the version parsing and commit-input checks behave on sample answers, the staging check passes only
     a staging-project URL (tried with a temporary test ref).
+- **Step 4 (2026-12-17): records retention (migration 0021, policy 0010) and the security review.**
+  - `app.purge_expired_hr_requests(months, batch)`: deletes requests **closed** more than N months ago (oldest
+    first, in batches, skipping locked rows) with their comments; one count-only `requests.expired` audit row per
+    company. Requests that aren't closed are never touched, however old.
+  - Change from §6: the linked conversation isn't deleted by this function. Deleting the request releases it, and
+    the M9 conversation retention (0018, 12 months of inactivity) removes it; the records job runs 30 s after
+    start, before the conversation job's 60 s, so both happen in the same round. This reuses tested code instead
+    of a second copy of the conversation deletion. Tested: the released conversation is gone after the M9 run.
+  - `app.purge_expired_audit_events(months, batch)`: deletes audit events older than N months (company and
+    platform-wide); one count-only `audit.events_expired` row per company. The `audit_events` trigger now allows
+    one kind of DELETE: with the transaction-local flag only this function sets, and only for rows older than
+    36 months, checked in the trigger itself. UPDATE is still always refused; no role gained a privilege.
+  - Both functions refuse months outside 36..120 (22023), as do the config (`HR_REQUEST_RETENTION_MONTHS`,
+    `AUDIT_RETENTION_MONTHS`, default 36) and the job. Execute: `app_worker` only.
+  - `apps/api/src/retention/records.ts` (new job; the M9 job's daily loop moved to `schedule.ts`, behaviour
+    unchanged) and `PgRecordsRetentionStore`; started by `worker/start.ts`, so also inside the free API.
+  - Tests: unit 6 (records job) + 1 (config); database 9 (`records-retention.int.test.ts`): 37 months deleted
+    and 35 kept, open requests kept, counts and audit rows, released conversation removed, the trigger refuses
+    deletes without the flag, rows under 36 months even with the flag, every update, and the API role (42501);
+    months range-checked; only `app_worker` may execute.
+  - Applied to dev on 2026-12-17 (additive: two indexes, two functions, the narrower trigger function).
+  - **Security review** (reviewer brief, done in the main session: read-only checks of 0021, policy 0010, both
+    workflows, `render.yaml`, the fence scripts):
+    - High: none.
+    - Medium (fixed in the runbook, Owen applies it): the `staging` GitHub environment must be restricted to the
+      `main` branch before secrets are added; otherwise a workflow on any branch could use the `staging`
+      environment and read the owner database login. Runbook §2 has the steps and a check command.
+    - Low (accepted): the repository is **public**, so Actions logs are public: the workflows print only
+      commits, HTTP codes, versions, table names and row counts, and a failed database connection may show the
+      pooler host and the project ref (both already public in `deploy/staging.json`). Actions are pinned by tag,
+      as in CI. The two new indexes are created without CONCURRENTLY (small tables; seconds at most).
+    - Checked clean: functions are SECURITY DEFINER with an empty search_path, owned by `postgres` (BYPASSRLS
+      on Supabase and in the CI stand-in, as for 0018); `service_role`, `anon` and `authenticated` have no table
+      access, so they can't use the trigger exception; the API role has no DELETE on `audit_events`;
+      `render.yaml` holds no secret values and never the owner login; workflow inputs are validated and passed
+      through environment variables (no script injection); permissions are read-only; nothing is uploaded.
+    - Open question for Owen: the repository is public, while section A of `decisions-for-owen.md` asked for a
+      private one. Intended?

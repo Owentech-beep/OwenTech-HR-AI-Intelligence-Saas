@@ -89,6 +89,10 @@ const envSchema = z.object({
   // M9 retention (Owen, 2026-12-15): conversations with no activity for this many months are deleted by the
   // worker, except those linked to an HR request.
   CONVERSATION_RETENTION_MONTHS: z.coerce.number().int().min(1).max(120).default(12),
+  // M10 retention (Owen, 2026-12-17, decisions F3): closed HR requests (with comments) and audit events are
+  // deleted after this many months. Never under 36 (the database refuses it too).
+  HR_REQUEST_RETENTION_MONTHS: z.coerce.number().int().min(36).max(120).default(36),
+  AUDIT_RETENTION_MONTHS: z.coerce.number().int().min(36).max(120).default(36),
   // M10: set by Render to the deployed commit. Shown shortened by /health/live; an odd value is ignored, never
   // a reason to refuse to start.
   RENDER_GIT_COMMIT: z.string().optional(),

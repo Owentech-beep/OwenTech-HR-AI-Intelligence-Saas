@@ -1,4 +1,5 @@
 import type { Logger } from "../lib/logger";
+import { scheduleDaily } from "./schedule";
 
 /**
  * M9 conversation retention (migration 0018, Owen 2026-12-15): a loop in the worker process that deletes
@@ -92,40 +93,14 @@ export function createRetentionJob(deps: { store: RetentionStore; config: Retent
     return result;
   }
 
-  let stopping = false;
-  let wake: (() => void) | null = null;
-  let loop: Promise<void> | null = null;
-  const sleep = (ms: number) =>
-    new Promise<void>((resolve) => {
-      const t = setTimeout(resolve, ms);
-      wake = () => {
-        clearTimeout(t);
-        resolve();
-      };
-    });
+  const schedule = scheduleDaily(runOnce, {
+    firstRunDelayMs,
+    intervalMs,
+    logger,
+    failureMessage: "conversation retention run failed",
+  });
 
-  return {
-    runOnce,
-    start() {
-      if (loop) return;
-      loop = (async () => {
-        await sleep(firstRunDelayMs);
-        while (!stopping) {
-          try {
-            await runOnce();
-          } catch (err) {
-            logger.error({ errorName: (err as Error)?.name }, "conversation retention run failed");
-          }
-          if (!stopping) await sleep(intervalMs);
-        }
-      })();
-    },
-    async stop() {
-      stopping = true;
-      wake?.();
-      await loop;
-    },
-  };
+  return { runOnce, start: schedule.start, stop: schedule.stop };
 }
 
 export type RetentionJob = ReturnType<typeof createRetentionJob>;
