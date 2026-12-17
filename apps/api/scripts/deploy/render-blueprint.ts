@@ -23,6 +23,12 @@ export const stagingConfigSchema = z
   .object({
     $comment: z.string().optional(),
     region: z.enum(REGIONS),
+    /**
+     * free: Render's free plan (Owen, 2026-12-17, until the first customer). Render has no free background
+     * workers, so the API also runs the background work (RUN_WORKER_IN_API) and sleeps after 15 idle minutes.
+     * paid: API and worker as separate `0.5c-512mb` services (US$7 a month each).
+     */
+    tier: z.enum(["free", "paid"]),
     branch: z.string().regex(/^[A-Za-z0-9._/-]{1,100}$/),
     services: z.object({ api: serviceName, worker: serviceName, web: serviceName }),
     apiUrl: httpsUrl,
@@ -73,23 +79,23 @@ export function renderBlueprint(config: StagingConfig): string {
   // The restricted app_api_login connection (migration 0007), never the owner one.
   const database = [secret("DATABASE_URL")];
 
+  const workerOnly = [
+    secret("N8N_INCIDENT_WEBHOOK_URL"),
+    secret("N8N_WEBHOOK_SHARED_SECRET"),
+    secret("EMAIL_PROVIDER_API_KEY"),
+    secret("EMAIL_FROM"),
+  ];
+  const free = c.tier === "free";
   const apiVars = [
     ...server,
     ...supabase,
     ...database,
     secret("VOYAGE_API_KEY"),
     secret("ANTHROPIC_API_KEY"),
+    // Free tier: the API runs the background work too, so it needs the worker's settings as well.
+    ...(free ? [v("RUN_WORKER_IN_API", "true"), ...workerOnly] : []),
   ];
-  const workerVars = [
-    ...server,
-    ...supabase,
-    ...database,
-    secret("VOYAGE_API_KEY"),
-    secret("N8N_INCIDENT_WEBHOOK_URL"),
-    secret("N8N_WEBHOOK_SHARED_SECRET"),
-    secret("EMAIL_PROVIDER_API_KEY"),
-    secret("EMAIL_FROM"),
-  ];
+  const workerVars = [...server, ...supabase, ...database, secret("VOYAGE_API_KEY"), ...workerOnly];
   const webVars = [
     v("NODE_VERSION", NODE_VERSION),
     v("VITE_API_URL", c.apiUrl),
@@ -108,11 +114,14 @@ export function renderBlueprint(config: StagingConfig): string {
     "# production needs Owen's approval and the POPIA review. Deploys come only from the manual",
     '# "Deploy staging" GitHub workflow, which runs the migrations first (autoDeployTrigger "off").',
     "# Every `sync: false` value is a secret Render asks for once, in its dashboard.",
+    free
+      ? "# Tier: free (until the first customer). The API also runs the background work (RUN_WORKER_IN_API)."
+      : "# Tier: paid. The API and the worker run as separate services.",
     "services:",
     "  - type: web",
     `    name: ${c.services.api}`,
     "    runtime: node",
-    "    plan: 0.5c-512mb",
+    `    plan: ${free ? "free" : "0.5c-512mb"}`,
     `    region: ${c.region}`,
     `    branch: ${q(c.branch)}`,
     `    autoDeployTrigger: ${q("off")}`,
@@ -121,17 +130,21 @@ export function renderBlueprint(config: StagingConfig): string {
     "    healthCheckPath: /api/v1/health/live",
     ...envVarsYaml(apiVars),
     "",
-    "  - type: worker",
-    `    name: ${c.services.worker}`,
-    "    runtime: node",
-    "    plan: 0.5c-512mb",
-    `    region: ${c.region}`,
-    `    branch: ${q(c.branch)}`,
-    `    autoDeployTrigger: ${q("off")}`,
-    "    buildCommand: npm ci && npm run build -w @owentech/api",
-    "    startCommand: npm run start:worker -w @owentech/api",
-    ...envVarsYaml(workerVars),
-    "",
+    ...(free
+      ? []
+      : [
+          "  - type: worker",
+          `    name: ${c.services.worker}`,
+          "    runtime: node",
+          "    plan: 0.5c-512mb",
+          `    region: ${c.region}`,
+          `    branch: ${q(c.branch)}`,
+          `    autoDeployTrigger: ${q("off")}`,
+          "    buildCommand: npm ci && npm run build -w @owentech/api",
+          "    startCommand: npm run start:worker -w @owentech/api",
+          ...envVarsYaml(workerVars),
+          "",
+        ]),
     "  - type: web",
     `    name: ${c.services.web}`,
     "    runtime: static",

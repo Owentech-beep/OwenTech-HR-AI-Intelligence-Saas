@@ -1,4 +1,4 @@
-// Dev-only: create the first user and company in the DEV Supabase project, so someone can sign in.
+// Dev and staging only: create the first user and company in the DEV or STAGING Supabase project, so someone can sign in.
 //
 //   npm run dev:bootstrap -- --email you@example.com --company "Acacia Test Co" [--platform-admin]
 //
@@ -9,11 +9,13 @@
 //   3. with --platform-admin, adds the user to public.platform_admins too;
 //   4. writes audit rows, all in one transaction.
 // Safe to re-run: existing user, company and membership are reused, never deleted or overwritten.
-// Safety: refuses NODE_ENV=production or any prod-style flag. Never prints keys or connection strings.
+// Safety: refuses NODE_ENV=production, any prod-style flag, and any project that isn't dev or staging
+// (scripts/lib/project-fence.mjs); on staging only "(synthetic)" companies. Never prints keys or connection strings.
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { assertAllowedTarget } from "./lib/project-fence.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -59,6 +61,20 @@ const slug = companyName
   .replace(/[^a-z0-9]+/g, "-")
   .replace(/^-+|-+$/g, "");
 if (!slug) fail("--company needs at least one letter or digit.");
+
+// M10 fence: only the dev or staging project (never localhost: it needs Supabase Auth).
+let target;
+try {
+  target = assertAllowedTarget(process.env, { script: "dev:bootstrap" });
+} catch (err) {
+  fail(err.message.replace(/^dev:bootstrap: /, ""));
+}
+if (target === "local") fail("needs a Supabase project (Auth), not a localhost database.");
+// Staging holds synthetic data only (M10 plan): the company name must say so.
+if (target === "staging" && !/\(synthetic\)$/i.test(companyName)) {
+  fail('on staging the company name must end in "(synthetic)", e.g. --company "Staging Protea (synthetic)".');
+}
+out(`Target: ${target}`);
 
 const DB_URL = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;

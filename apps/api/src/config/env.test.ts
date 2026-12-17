@@ -93,3 +93,27 @@ describe("deployed servers need https (M10)", () => {
     ).not.toThrow();
   });
 });
+
+describe("RUN_WORKER_IN_API (M10, staging on Render's free plan)", () => {
+  const base = {
+    SUPABASE_URL: "https://abcdefghij0123456789.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service-role-key-placeholder-0123456789",
+    DATABASE_URL: "postgresql://app_api_login@db.example.test:5432/postgres",
+    APP_URL: "https://web-staging.example.test",
+  };
+
+  it("is off unless set to exactly true", () => {
+    expect(loadEnv({}).RUN_WORKER_IN_API).toBe(false);
+    expect(loadEnv({ RUN_WORKER_IN_API: "" }).RUN_WORKER_IN_API).toBe(false);
+    expect(loadEnv({ RUN_WORKER_IN_API: "false" }).RUN_WORKER_IN_API).toBe(false);
+    expect(loadEnv({ RUN_WORKER_IN_API: "true" }).RUN_WORKER_IN_API).toBe(true);
+    expect(() => loadEnv({ RUN_WORKER_IN_API: "yes" })).toThrow(/RUN_WORKER_IN_API/);
+  });
+
+  it("is allowed in staging but refused in production", () => {
+    const run = (NODE_ENV: string) => () =>
+      requireServerSecrets(loadEnv({ ...base, NODE_ENV, RUN_WORKER_IN_API: "true" }));
+    expect(run("staging")).not.toThrow();
+    expect(run("production")).toThrow(/staging only/);
+  });
+});
