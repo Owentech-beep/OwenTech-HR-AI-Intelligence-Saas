@@ -112,7 +112,7 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - Accessibility pass on key screens.
 - **Exit:** all spec §18 technical-readiness items that don't need production are green.
 
-## M10 — Staging deployment and pilot readiness
+## M10 — Staging deployment and pilot readiness (in progress on `feat/m10-staging` — plan: `docs/plans/m10-staging.md`)
 
 **Owner:** Lead, Owen approves
 

@@ -76,12 +76,20 @@ export function backoffMs(attempt: number): number {
   return 30_000 * 4 ** Math.max(0, attempt - 1);
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+/**
+ * Runs `start` with a deadline. At the deadline the returned promise rejects with TimeoutError AND the signal
+ * passed to `start` is aborted, so work that honours it (PDF parsing) actually stops instead of running on.
+ */
+function withTimeout<T>(start: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+  const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new TimeoutError()), ms);
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new TimeoutError());
+    }, ms);
   });
-  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+  return Promise.race([start(controller.signal), timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Embedding failures become ingestion failures: retried unless the provider says retrying can't help. */
@@ -193,9 +201,12 @@ export function createWorker(deps: WorkerDeps) {
 
     try {
       const buf = await storage.download(doc.storagePath, config.limits.maxBytes);
-      const result = await withTimeout(run(buf, doc.mimeType, config.limits), config.ingestTimeoutMs);
+      const result = await withTimeout(
+        (signal) => run(buf, doc.mimeType, { ...config.limits, signal }),
+        config.ingestTimeoutMs,
+      );
       const embedded = await withTimeout(
-        embedder.embedDocuments(result.chunks.map((c) => c.text)),
+        () => embedder.embedDocuments(result.chunks.map((c) => c.text)),
         config.ingestTimeoutMs,
       ).catch((err: unknown) => {
         throw asIngestionError(err);
@@ -315,7 +326,7 @@ export function createWorker(deps: WorkerDeps) {
 
     try {
       const embedded = pending.length
-        ? await withTimeout(embedder.embedDocuments(pending.map((c) => c.text)), config.ingestTimeoutMs)
+        ? await withTimeout(() => embedder.embedDocuments(pending.map((c) => c.text)), config.ingestTimeoutMs)
         : { vectors: [], totalTokens: 0, model: embedder.model };
       if (embedded.vectors.length !== pending.length) throw new EmbeddingError("bad_response", true);
       return await store.asCompany<JobOutcome>(job.companyId, async (s) => {

@@ -2,10 +2,11 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
 import { cleanup, configure } from "@testing-library/react";
 
-// Lazily loaded pages can take over a second to import when the whole suite runs in parallel (the default
-// findBy* wait is 1 s, which made "landing page with live pricing" flaky under load). Tests still finish
-// as soon as the element appears; this only raises the ceiling.
-configure({ asyncUtilTimeout: 5000 });
+// The first test in a file pays for importing its lazily loaded pages from cold, which took over 5 s when
+// several suites ran at once (the landing and assistant empty-state tests timed out). Tests still finish as
+// soon as the element appears; this only raises the ceiling. It must stay below `testTimeout` in
+// vite.config.ts (15 s): with both at 5 s, the test timed out before the longer findBy* wait could help.
+configure({ asyncUtilTimeout: 10_000 });
 
 afterEach(() => {
   cleanup();
@@ -14,8 +15,8 @@ afterEach(() => {
 });
 
 /**
- * jsdom has no IntersectionObserver (Motion's whileInView uses it). This stand-in reports every observed
- * element as visible straight away, so scroll-reveal content renders in tests.
+ * jsdom has no IntersectionObserver (Motion's whileInView and useInView use it). This stand-in reports every
+ * observed element as visible right after it is observed, so scroll-reveal content renders in tests.
  */
 class VisibleIntersectionObserver implements IntersectionObserver {
   readonly root = null;
@@ -24,21 +25,25 @@ class VisibleIntersectionObserver implements IntersectionObserver {
   readonly thresholds = [0];
   constructor(private readonly callback: IntersectionObserverCallback) {}
   observe(target: Element) {
-    const rect = target.getBoundingClientRect();
-    this.callback(
-      [
-        {
-          target,
-          isIntersecting: true,
-          intersectionRatio: 1,
-          boundingClientRect: rect,
-          intersectionRect: rect,
-          rootBounds: null,
-          time: 0,
-        },
-      ],
-      this,
-    );
+    // Asynchronously, as browsers do: Motion's useInView({ once }) stops observing from inside the callback
+    // and breaks if the callback runs during observe() itself.
+    queueMicrotask(() => {
+      const rect = target.getBoundingClientRect();
+      this.callback(
+        [
+          {
+            target,
+            isIntersecting: true,
+            intersectionRatio: 1,
+            boundingClientRect: rect,
+            intersectionRect: rect,
+            rootBounds: null,
+            time: 0,
+          },
+        ],
+        this,
+      );
+    });
   }
   unobserve() {}
   disconnect() {}

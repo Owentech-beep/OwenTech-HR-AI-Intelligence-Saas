@@ -29,6 +29,8 @@ export default defineConfig(({ mode, isPreview }) => {
       globals: true,
       setupFiles: ["./src/test/setup.ts"],
       css: false,
+      // Must stay above asyncUtilTimeout in src/test/setup.ts, or a slow findBy* hits the test timeout first.
+      testTimeout: 15_000,
     },
   };
 });

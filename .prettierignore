@@ -10,3 +10,4 @@ docs/spec
 .claude/skills/frontend-design
 .claude/skills/webapp-testing
 skills-lock.json
+render.yaml

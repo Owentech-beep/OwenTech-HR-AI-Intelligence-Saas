@@ -12,6 +12,8 @@ export interface IngestionLimits {
   maxBytes: number;
   maxPages: number;
   maxChunks: number;
+  /** Not a limit: the worker's timeout. When it fires, PDF parsing is stopped (security review L2). */
+  signal?: AbortSignal;
 }
 
 export interface ProcessedDocument {
@@ -27,7 +29,7 @@ const MIN_TEXT_CHARS = 20;
 export async function extractDocument(
   buf: Buffer,
   mimeType: KnowledgeMimeType,
-  limits: Pick<IngestionLimits, "maxBytes" | "maxPages">,
+  limits: Pick<IngestionLimits, "maxBytes" | "maxPages" | "signal">,
 ): Promise<ExtractedDocument> {
   if (buf.length > limits.maxBytes) throw new IngestionError("file_too_large");
   if (buf.length === 0) throw new IngestionError("corrupt");
@@ -35,7 +37,7 @@ export async function extractDocument(
 
   if (mimeType === "application/pdf") {
     if (kind !== "pdf") throw new IngestionError("type_mismatch");
-    return extractPdf(buf, { maxPages: limits.maxPages });
+    return extractPdf(buf, { maxPages: limits.maxPages, signal: limits.signal });
   }
   if (kind === "cfb") {
     throw new IngestionError(isEncryptedOfficeFile(buf) ? "encrypted" : "type_mismatch");

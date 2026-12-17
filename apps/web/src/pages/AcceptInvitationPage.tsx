@@ -9,6 +9,7 @@ import { setSelectedCompanyId } from "../lib/companySelection";
 import { landingPathFor } from "../lib/landing";
 import { ROLE_LABEL } from "../lib/roles";
 import { acceptInvitationPath } from "../lib/safeRedirect";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 /**
  * /accept-invitation?invitationId=… (docs/api.md "Invitations").
@@ -176,11 +177,7 @@ export function AcceptInvitationPage() {
 
   // ── Session states ──
   if (status === "loading") {
-    return (
-      <p role="status" className="py-12 text-center text-muted-foreground">
-        Checking your session…
-      </p>
-    );
+    return <LoadingState label="Checking your session…" />;
   }
   if (status !== "signedIn") {
     return (
@@ -195,11 +192,7 @@ export function AcceptInvitationPage() {
   }
 
   if (view.kind === "loading") {
-    return (
-      <p role="status" className="py-12 text-center text-muted-foreground">
-        Loading your invitation…
-      </p>
-    );
+    return <LoadingState label="Loading your invitation…" />;
   }
 
   const signedInAs = user?.email ? (

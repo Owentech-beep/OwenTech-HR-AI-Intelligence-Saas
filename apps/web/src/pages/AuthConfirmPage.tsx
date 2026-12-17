@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from "react-router";
 import { EMAIL_LINK_TYPES, useAuth, type EmailLinkType, type VerifyLinkResult } from "../auth/AuthContext";
 import { Notice } from "../components/Notice";
 import { safeNextPath } from "../lib/safeRedirect";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 /**
  * Landing page for every emailed link (invitations and magic links), see docs/api.md "Supabase setup".
@@ -116,11 +117,7 @@ export function AuthConfirmPage() {
   }
 
   if (!failed) {
-    return (
-      <p role="status" className="py-12 text-center text-muted-foreground">
-        Confirming your link…
-      </p>
-    );
+    return <LoadingState label="Confirming your link…" />;
   }
 
   // An expired invitation link can be replaced by signing in from the invitation page itself.

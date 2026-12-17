@@ -19,7 +19,7 @@ import type {
   UserScope,
 } from "./types";
 
-/** Maps the SQLSTATEs raised by database/migrations/0005_privileged_functions.sql to API errors. */
+/** Maps the SQLSTATEs raised by database/migrations/0005_privileged_functions.sql and 0020 to API errors. */
 export function mapDbError(err: unknown): unknown {
   const code = (err as { code?: string } | null)?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
   switch (code) {
@@ -33,6 +33,11 @@ export function mapDbError(err: unknown): unknown {
       return new AppError("CONFLICT", "The company cannot move to that status from its current status.");
     case "OTUN1":
       return new AppError("UNAUTHENTICATED", "Sign in to continue.");
+    // Role guards (migration 0020). The service checks first, so these only fire if that check is ever missed.
+    case "OTRG1":
+      return new AppError("FORBIDDEN", "You do not have permission to do that.");
+    case "OTRG2":
+      return new AppError("LAST_ADMIN", "A company needs at least one active company admin.");
     case "23505":
       return new AppError("CONFLICT", "A record with these details already exists.");
     default:

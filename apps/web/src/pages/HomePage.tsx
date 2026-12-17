@@ -16,6 +16,7 @@ import { groupDocuments, summarise, type KnowledgeSummary } from "../lib/knowled
 import { LEVEL_COPY, fetchEntitlements } from "../lib/usage";
 import { ROLE_LABEL } from "../lib/roles";
 import { canShow, useWorkspace } from "../workspace/WorkspaceContext";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 /** Greeting by the time of day in South Africa (the product's home timezone). */
 export function greeting(now: Date): string {
@@ -55,11 +56,7 @@ function KnowledgeOverview() {
   }, [getAccessToken]);
 
   if (state.kind === "loading") {
-    return (
-      <p role="status" className="text-muted-foreground xl:col-span-12">
-        Loading your knowledge base…
-      </p>
-    );
+    return <LoadingState label="Loading your knowledge base…" className="py-12 xl:col-span-12" />;
   }
   if (state.kind === "error") {
     return (
@@ -173,11 +170,7 @@ export function HomePage() {
   const [now] = useState(() => new Date());
 
   if (state.kind === "loading") {
-    return (
-      <p role="status" className="py-12 text-center text-muted-foreground">
-        Loading your workspace…
-      </p>
-    );
+    return <LoadingState label="Loading your workspace…" />;
   }
   if (state.kind === "error") {
     return (

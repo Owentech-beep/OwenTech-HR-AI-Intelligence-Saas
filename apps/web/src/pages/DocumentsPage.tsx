@@ -11,6 +11,7 @@ import { StatCard } from "../components/ui/StatCard";
 import { primaryButton, secondaryButton } from "../components/buttons";
 import { ApiError, listDocuments } from "../lib/api";
 import { groupDocuments, isInProgress, summarise } from "../lib/knowledge";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 /** How often to re-check while a document is queued or processing. */
 export const DOCUMENTS_POLL_MS = 4000;
@@ -165,9 +166,7 @@ export function DocumentsPage() {
     return (
       <div className="space-y-4">
         {header}
-        <p role="status" className="py-12 text-center text-muted-foreground">
-          Loading documents…
-        </p>
+        <LoadingState label="Loading documents…" />
       </div>
     );
   }

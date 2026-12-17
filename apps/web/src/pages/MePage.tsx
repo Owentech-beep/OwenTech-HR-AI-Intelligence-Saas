@@ -14,6 +14,7 @@ import { ApiError, fetchMe } from "../lib/api";
 import { clearSelectedCompanyId, getSelectedCompanyId, setSelectedCompanyId } from "../lib/companySelection";
 import { readFlash } from "../lib/landing";
 import { ROLE_LABEL } from "../lib/roles";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 type LoadState = { kind: "loading" } | { kind: "error"; error: unknown } | { kind: "ready"; me: MeResponse };
 
@@ -124,11 +125,7 @@ export function MePage() {
   }, [getAccessToken, reloadKey]);
 
   if (state.kind === "loading") {
-    return (
-      <p role="status" className="py-12 text-center text-muted-foreground">
-        Loading your account…
-      </p>
-    );
+    return <LoadingState label="Loading your account…" />;
   }
 
   if (state.kind === "error") {

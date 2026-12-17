@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
+import { LoadingState } from "./ui/LumaSpin";
 
 /**
  * Sends signed-out visitors to the sign-in page. This is navigation only — the API rejects
@@ -10,11 +11,7 @@ export function RequireAuth() {
   const location = useLocation();
 
   if (status === "loading") {
-    return (
-      <p role="status" className="py-12 text-center text-muted-foreground">
-        Checking your session…
-      </p>
-    );
+    return <LoadingState label="Checking your session…" />;
   }
   if (status !== "signedIn") {
     return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />;

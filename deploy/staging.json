@@ -1,0 +1,13 @@
+{
+  "$comment": "STAGING only (M10). Public values; secrets go in the Render and GitHub dashboards, never here. After editing, run `npm run render:blueprint` to regenerate render.yaml. Values containing 'replace-me' must be filled in before the first deploy. The region can't be changed once the services exist.",
+  "region": "frankfurt",
+  "branch": "main",
+  "services": {
+    "api": "owentech-hr-api-staging",
+    "worker": "owentech-hr-worker-staging",
+    "web": "owentech-hr-web-staging"
+  },
+  "apiUrl": "https://owentech-hr-api-staging.onrender.com",
+  "webUrl": "https://owentech-hr-web-staging.onrender.com",
+  "supabaseUrl": "https://replace-me.supabase.co"
+}

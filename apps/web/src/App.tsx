@@ -10,6 +10,7 @@ import { AuthConfirmPage } from "./pages/AuthConfirmPage";
 import { HomePage } from "./pages/HomePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SignInPage } from "./pages/SignInPage";
+import { LoadingState } from "./components/ui/LumaSpin";
 
 // Pages load on first visit, so the sign-in screen doesn't download the dashboard (and vice versa).
 const UsagePage = lazy(() => import("./pages/UsagePage").then((m) => ({ default: m.UsagePage })));
@@ -29,17 +30,7 @@ const RequestDetailPage = lazy(() =>
 const PricingPage = lazy(() => import("./pages/PricingPage").then((m) => ({ default: m.PricingPage })));
 
 function Page({ children }: { children: ReactNode }) {
-  return (
-    <Suspense
-      fallback={
-        <p role="status" className="py-24 text-center text-muted-foreground">
-          Loading…
-        </p>
-      }
-    >
-      {children}
-    </Suspense>
-  );
+  return <Suspense fallback={<LoadingState label="Loading…" className="py-24" />}>{children}</Suspense>;
 }
 
 /** "/": the marketing page for visitors, the dashboard for signed-in people. */
@@ -53,11 +44,7 @@ function RootRoute() {
     );
   }
   if (status === "loading") {
-    return (
-      <p role="status" className="py-24 text-center text-muted-foreground">
-        Checking your session…
-      </p>
-    );
+    return <LoadingState label="Checking your session…" className="py-24" />;
   }
   return (
     <PublicLayout>

@@ -89,6 +89,9 @@ const envSchema = z.object({
   // M9 retention (Owen, 2026-12-15): conversations with no activity for this many months are deleted by the
   // worker, except those linked to an HR request.
   CONVERSATION_RETENTION_MONTHS: z.coerce.number().int().min(1).max(120).default(12),
+  // M10: set by Render to the deployed commit. Shown shortened by /health/live; an odd value is ignored, never
+  // a reason to refuse to start.
+  RENDER_GIT_COMMIT: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -111,6 +114,11 @@ export type ServerEnv = Env & { [K in (typeof SERVER_REQUIRED)[number]]: string 
 export function requireServerSecrets(env: Env): ServerEnv {
   const missing = SERVER_REQUIRED.filter((k) => !env[k]);
   if (missing.length) throw new Error(`Missing server configuration: ${missing.join(", ")}`);
+  // M10: once deployed, the web app's address (the only origin CORS allows) and Supabase must be https.
+  if (env.NODE_ENV === "staging" || env.NODE_ENV === "production") {
+    const plain = (["APP_URL", "SUPABASE_URL"] as const).filter((k) => !env[k]!.startsWith("https://"));
+    if (plain.length) throw new Error(`Must use https:// in ${env.NODE_ENV}: ${plain.join(", ")}`);
+  }
   return env as ServerEnv;
 }
 

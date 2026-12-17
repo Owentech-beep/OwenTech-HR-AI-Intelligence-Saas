@@ -55,7 +55,7 @@ export function usageRouter(
   const platform: RequestHandler[] = [
     authenticate(verifier),
     limits.user,
-    requirePlatformAdmin(tenancyStore, logger),
+    requirePlatformAdmin(tenancyStore, logger, limits.platformDeniedAudits),
   ];
 
   r.get("/company/entitlements", ...tenant, async (req, res) => {

@@ -28,6 +28,7 @@ import {
 } from "../lib/requests";
 import { canShow, useWorkspace } from "../workspace/WorkspaceContext";
 import { ErrorCode } from "@owentech/shared";
+import { LoadingState } from "../components/ui/LumaSpin";
 
 /** Board columns: every status except closed (closed requests leave the board). */
 export const BOARD_STATUSES: RequestStatus[] = [
@@ -207,9 +208,7 @@ export function RequestsPage() {
       />
 
       {!ready ? (
-        <p role="status" className="py-12 text-center text-muted-foreground">
-          Loading…
-        </p>
+        <LoadingState label="Loading…" />
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-3">
@@ -352,9 +351,7 @@ export function RequestsPage() {
           ) : null}
 
           {list.kind === "loading" ? (
-            <p role="status" className="py-12 text-center text-muted-foreground">
-              Loading requests…
-            </p>
+            <LoadingState label="Loading requests…" />
           ) : list.kind === "error" ? (
             <Notice tone="error" title="We couldn’t load requests">
               {requestErrorCopy(list.error, "Please try again in a moment.")}{" "}

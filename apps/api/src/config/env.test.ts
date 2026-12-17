@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alertConfigProblem, alertsConfigured, loadEnv } from "./env";
+import { alertConfigProblem, alertsConfigured, loadEnv, requireServerSecrets } from "./env";
 
 describe("loadEnv", () => {
   it("applies safe defaults", () => {
@@ -62,5 +62,34 @@ describe("alert settings (M8)", () => {
   it("rejects a short secret without printing it", () => {
     expect(() => env({ N8N_WEBHOOK_SHARED_SECRET: "too-short" })).toThrow(/N8N_WEBHOOK_SHARED_SECRET/);
     expect(() => env({ N8N_WEBHOOK_SHARED_SECRET: "too-short" })).not.toThrow(/too-short/);
+  });
+});
+
+describe("deployed servers need https (M10)", () => {
+  const base = {
+    SUPABASE_URL: "https://abcdefghij0123456789.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service-role-key-placeholder-0123456789",
+    DATABASE_URL: "postgresql://app_api_login@db.example.test:5432/postgres",
+    APP_URL: "https://web-staging.example.test",
+  };
+
+  it("accepts https addresses in staging and production", () => {
+    for (const NODE_ENV of ["staging", "production"]) {
+      expect(() => requireServerSecrets(loadEnv({ ...base, NODE_ENV }))).not.toThrow();
+    }
+  });
+
+  it("refuses a plain-http web address or Supabase URL in staging, naming the setting but not its value", () => {
+    const run = (over: Record<string, string>) => () =>
+      requireServerSecrets(loadEnv({ ...base, NODE_ENV: "staging", ...over }));
+    expect(run({ APP_URL: "http://web-staging.example.test" })).toThrow(/staging: APP_URL$/);
+    expect(run({ SUPABASE_URL: "http://supabase.example.test" })).toThrow(/SUPABASE_URL/);
+    expect(run({ APP_URL: "http://web-staging.example.test" })).not.toThrow(/example\.test/);
+  });
+
+  it("still allows http://localhost in development", () => {
+    expect(() =>
+      requireServerSecrets(loadEnv({ ...base, NODE_ENV: "development", APP_URL: "http://localhost:5173" })),
+    ).not.toThrow();
   });
 });

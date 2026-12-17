@@ -216,3 +216,58 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
     names, and two faults in the new tests themselves).
   - **Still flaky:** the web unit test "landing page with live pricing" failed once more in a full parallel run
     and passed alone (19/19) and in the next full run (208/208), even with the 5 s wait. Not fixed yet.
+    _Fixed 2026-12-17:_ the cause was the test time limit, not the wait. Vitest stops a test after 5 s, the same
+    as the 5 s findBy* wait, so the longer wait never helped. The first test in a file loads its pages from cold,
+    which took over 5 s with three suites running at once (the landing test and the assistant empty-state test
+    failed in about 6 of 9 such runs). The test limit is now 15 s (`vite.config.ts`) and the wait 10 s
+    (`src/test/setup.ts`). Afterwards: 35 of 36 runs passed with three suites at once. Single runs never failed.
+- **UI change requested by Owen (2026-12-15): loader, pricing layout and prices ending in 999.**
+  - Loader: the "Luma spin" component (21st) as `components/ui/LumaSpin.tsx` (`LumaSpin` + `LoadingState`), in the
+    brand green, animation in `index.css` (its inline `<style jsx>` is Next.js-only and the CSP blocks inline
+    styles). Used by the 20 page and panel loading messages; the visible text stays and is what screen readers
+    read; it stands still with reduced motion.
+  - Pricing: the 21st "Pricing" component's layout in the Fernly theme (recommended card raised in the middle,
+    side cards leaning in on desktop, price counting up into view, divider, button, small print). No annual switch
+    (Owen's choice: monthly only, no annual billing yet), so no confetti. NumberFlow was not used: its styles need
+    CSP exceptions, and the existing Motion count-up does the job. The badge says "Recommended", not "Popular":
+    with no customers yet, "popular" would be an invented claim.
+  - Prices: migration `0019_plan_prices_999.sql` sets Professional R7,499 (was R7,500) and Business R14,999 (was
+    R15,000); Essential stays R2,999. Only the old placeholder values are changed. Applied to dev on 2026-12-15.
+  - Test-only: the unit tests' IntersectionObserver stand-in now reports asynchronously like a browser (Motion's
+    `useInView({ once })` broke on the synchronous one).
+  - E2E: `E2E_BROWSER_CHANNEL=chrome` (or `msedge`) runs the journeys in the installed, signed browser. On
+    2026-12-15 Windows app control started blocking Playwright's downloaded Chrome ("An Application Control policy
+    has blocked this file"); it was not bypassed.
+- **Step 7: security review (2026-12-15).** A read-only reviewer reviewed the whole codebase with the
+  `saas-security-reviewer` brief (that agent isn't loaded in this session, so a general agent ran its exact
+  rules and report format). **No high findings** (exit gate met). Each finding was checked against the code before
+  fixing.
+  - Fixed (branch `fix/m9-security-review`):
+    - **M1 (T13/T3):** a signed-in non-admin calling a platform route in a loop wrote one permanent
+      `security.platform_access_denied` audit row per call (about 170k a day per account). Now capped at 20 per
+      user per 10 minutes, like tenant mismatches; calls are still refused. Test in `rate-limit.test.ts`.
+    - **M2 (T18):** the E2E fence only checked `NODE_ENV`, so a local `.env` with staging/production keys and
+      `NODE_ENV=development` would have been accepted (creating test accounts, a platform-admin grant, and
+      swallowing that environment's due alerts). Now fail-closed: `E2E_SUPABASE_PROJECT_REF` must name the dev
+      project and every Supabase and database URL must belong to it (`scripts/e2e/dev-project-guard.ts`, 5
+      tests). Owen adds that one line to his local `.env`.
+    - **L3 (T10):** two sanitiser test files were excused from gitleaks as whole files; now only their five exact
+      fake-secret lines are (each has only ever had one version, so the history scan is still covered).
+    - **L4:** the gitleaks image is pinned by digest, not just its tag.
+    - **L5 (T13):** `/health/ready` (public, unthrottled) reuses its answer for 2 s and shares one run between
+      concurrent calls, so a flood can't tie up the database pool.
+  - Fixed afterwards, when Owen asked Claude to decide the rest:
+    - **L1 (T3, defence in depth):** migration 0020 adds role guards in the database for member changes,
+      invitations and company settings, matching `packages/shared/src/roles.ts`: only company admins change
+      members or company settings; HR managers invite or revoke only line managers and employees, and only when
+      the company allows it; the last active admin can't be removed. They apply to the API's `app_api` role only,
+      so the owner-run privileged functions are unaffected. Errors map to FORBIDDEN / LAST_ADMIN.
+      Tests in `rls.int.test.ts`.
+    - **L2 (T8):** PDFs are now read one page at a time, giving Node's timers a turn between pages, and the
+      worker's timeout aborts the parse. Before, pdf.js parsed in one unbroken chain, so the timeout couldn't
+      even fire until it finished. Tests in `knowledge-ingestion.test.ts`, including a 150-page file stopped
+      mid-parse.
+  - Open questions from the review: decided by Claude at Owen's request, recorded in `docs/decisions-for-owen.md`
+    section F (public sign-up off, which Owen switches in the dashboard; `trust proxy` stays at 1; retention 3
+    years for HR requests and audit events, purge built in M10; the 2 h upload links accepted; cross-border AI
+    processing allowed for the pilot on stated terms). Retention and cross-border still need the POPIA review.

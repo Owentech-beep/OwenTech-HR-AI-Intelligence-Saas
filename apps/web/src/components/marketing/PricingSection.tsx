@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { motion } from "motion/react";
-import { Check, Sparkles } from "lucide-react";
+import { motion, useInView } from "motion/react";
+import { Check, Star } from "lucide-react";
 import type { PublicPlan } from "@owentech/shared";
 import { fetchPublicPlans } from "../../lib/api";
 import { formatRand, salesContactUrl } from "../../lib/money";
-import { onDeepButton, primaryButton, secondaryButton } from "../buttons";
-import { cardVariants, EASE_OUT } from "../ui/motion";
+import { onDeepButton, secondaryButton } from "../buttons";
+import { EASE_OUT } from "../ui/motion";
+import { useCountUp } from "../ui/useCountUp";
+import { useMediaQuery } from "../../lib/useMediaQuery";
+import { LoadingState } from "../ui/LumaSpin";
 
 /**
  * What each plan includes, in words (PRD §10 package differentiation). Prices, seats and AI allowances are
@@ -49,49 +52,114 @@ const FEATURED = "professional";
 
 type LoadState = { kind: "loading" } | { kind: "error" } | { kind: "ready"; plans: PublicPlan[] };
 
-function PlanCard({ plan, index }: { plan: PublicPlan; index: number }) {
+/** Desktop layout (three columns side by side), where the side cards lean in toward the featured one. */
+const DESKTOP = "(min-width: 1024px)";
+
+/**
+ * The price counts up when the card scrolls into view. Screen readers get the exact catalogue price once; the
+ * moving number is hidden from them, and once it lands only the exact price remains.
+ */
+function Price({ decimal, start }: { decimal: string; start: boolean }) {
+  const exact = formatRand(decimal);
+  const target = Math.round(Number(decimal));
+  const shown = useCountUp(target, { start, delay: 0.5 });
+  if (Math.round(shown) >= target) return <>{exact}</>;
+  return (
+    <>
+      <span className="sr-only">{exact}</span>
+      <span aria-hidden="true">{formatRand(String(Math.round(shown)))}</span>
+    </>
+  );
+}
+
+/**
+ * One plan, laid out like the "Pricing" component from 21st (recommended card raised in the middle, the others
+ * slightly smaller and leaning in on desktop, price counting up, features, divider, button, small print),
+ * in the Fernly theme: the featured plan is the deep-green hero card, the others are light cards.
+ */
+function PlanCard({
+  plan,
+  index,
+  count,
+  desktop,
+}: {
+  plan: PublicPlan;
+  index: number;
+  count: number;
+  desktop: boolean;
+}) {
   const copy = PLAN_COPY[plan.code];
   const featured = plan.code === FEATURED;
   const contact = salesContactUrl();
+  const ref = useRef<HTMLLIElement>(null);
+  const inView = useInView(ref, { once: true, margin: "-60px" });
+  const first = index === 0;
+  const last = index === count - 1 && count > 1;
+  const lean = desktop && !featured && (first || last);
   return (
     <motion.li
-      variants={cardVariants}
-      custom={index}
-      className={`relative flex min-w-0 flex-col rounded-[22px] p-6 sm:p-7 ${
-        featured ? "fy-hero" : "bg-card text-foreground shadow-card"
-      }`}
+      ref={ref}
+      initial={{ y: 50, opacity: 0 }}
+      animate={
+        inView
+          ? {
+              y: desktop && featured ? -20 : 0,
+              opacity: 1,
+              x: lean ? (first ? 30 : -30) : 0,
+              scale: lean ? 0.94 : 1,
+            }
+          : undefined
+      }
+      transition={{
+        type: "spring",
+        stiffness: 100,
+        damping: 30,
+        delay: 0.2 + index * 0.08,
+        opacity: { duration: 0.5, delay: index * 0.08 },
+      }}
+      className={`relative flex min-w-0 flex-col rounded-[22px] p-6 text-center sm:p-7 ${
+        featured ? "z-10 fy-hero pt-11 sm:pt-11" : "z-0 bg-card text-foreground shadow-card lg:mt-5"
+      } ${first ? "origin-right" : last ? "origin-left" : ""}`}
     >
-      <div className="relative z-[1] flex items-center justify-between gap-3">
-        <h3 className="text-[20px] font-semibold tracking-[-0.02em]">{plan.name}</h3>
-        {featured ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[12.5px] font-semibold">
-            <Sparkles aria-hidden="true" className="size-3.5" />
-            Most complete for growing teams
-          </span>
-        ) : null}
-      </div>
-      {copy ? (
-        <p
-          className={`relative z-[1] mt-2 text-[14.5px] ${featured ? "text-white/80" : "text-muted-foreground"}`}
-        >
-          {copy.tagline}
-        </p>
-      ) : null}
-      <p className="relative z-[1] mt-6 flex items-baseline gap-1.5">
-        <span className="text-[44px] leading-none font-semibold tracking-[-0.04em]">
-          {formatRand(plan.monthlyFeeZar)}
+      {featured ? (
+        <span className="absolute top-0 right-0 z-[2] inline-flex items-center gap-1 rounded-tr-[22px] rounded-bl-[14px] bg-on-deep px-3 py-1 text-[12.5px] font-semibold text-on-deep-ink">
+          <Star aria-hidden="true" className="size-3.5 fill-current" />
+          {/* Not "Most popular": there are no customers yet, so that would be an invented claim. */}
+          Recommended
         </span>
-        <span className={featured ? "text-white/75" : "text-muted-foreground"}>/ month</span>
+      ) : null}
+
+      <h3
+        className={`relative z-[1] text-[13.5px] font-semibold tracking-[0.08em] uppercase ${
+          featured ? "text-on-deep-accent" : "text-muted-foreground"
+        }`}
+      >
+        {plan.name}
+      </h3>
+
+      <p className="relative z-[1] mt-5 flex items-baseline justify-center gap-1.5">
+        <span className="text-[44px] leading-none font-semibold tracking-[-0.04em] tabular-nums sm:text-[48px]">
+          <Price decimal={plan.monthlyFeeZar} start={inView} />
+        </span>
+        <span className={`text-sm font-semibold ${featured ? "text-white/75" : "text-muted-foreground"}`}>
+          / month
+        </span>
       </p>
       <p
-        className={`relative z-[1] mt-2 text-[13.5px] ${featured ? "text-on-deep-accent" : "text-brand-text"}`}
+        className={`relative z-[1] mt-1 text-[12.5px] ${featured ? "text-white/75" : "text-muted-foreground"}`}
+      >
+        billed monthly, per company
+      </p>
+      <p
+        className={`relative z-[1] mt-3 text-[13.5px] font-medium ${featured ? "text-on-deep-accent" : "text-brand-text"}`}
       >
         {plan.employeeSeatCap !== null
           ? `Up to ${plan.employeeSeatCap.toLocaleString("en-US")} employees · `
           : ""}
         {plan.monthlyAiUnitAllowance.toLocaleString("en-US")} AI interactions a month
       </p>
-      <ul className="relative z-[1] mt-6 grid gap-3">
+
+      <ul className="relative z-[1] mt-6 grid gap-3 text-left">
         {(copy?.features ?? []).map((f) => (
           <li key={f} className="flex gap-3 text-[14.5px] leading-[1.45]">
             <span
@@ -106,16 +174,25 @@ function PlanCard({ plan, index }: { plan: PublicPlan; index: number }) {
           </li>
         ))}
       </ul>
-      <div className="relative z-[1] mt-auto pt-7">
-        {plan.onboardingFeeZar ? (
-          <p className={`mb-3 text-[13px] ${featured ? "text-white/75" : "text-muted-foreground"}`}>
-            Once-off onboarding {formatRand(plan.onboardingFeeZar)}
-          </p>
-        ) : null}
+
+      <div className="relative z-[1] mt-auto pt-6">
+        <hr className={`mb-5 border-0 border-t ${featured ? "border-white/20" : "border-border"}`} />
         {contact ? (
-          <a href={contact} className={`${featured ? onDeepButton : primaryButton} w-full`}>
+          <a href={contact} className={`${featured ? onDeepButton : secondaryButton} w-full`}>
             Talk to us about {plan.name}
           </a>
+        ) : null}
+        {copy ? (
+          <p
+            className={`mt-5 text-[13px] text-pretty ${featured ? "text-white/75" : "text-muted-foreground"}`}
+          >
+            {copy.tagline}
+          </p>
+        ) : null}
+        {plan.onboardingFeeZar ? (
+          <p className={`mt-1.5 text-[12.5px] ${featured ? "text-white/75" : "text-muted-foreground"}`}>
+            Once-off onboarding {formatRand(plan.onboardingFeeZar)}
+          </p>
         ) : null}
       </div>
     </motion.li>
@@ -128,6 +205,7 @@ export function PricingSection({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
   const [attempt, setAttempt] = useState(0);
   const contact = salesContactUrl();
   const Heading = headingLevel === 1 ? "h1" : "h2";
+  const desktop = useMediaQuery(DESKTOP);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -165,11 +243,7 @@ export function PricingSection({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
         </p>
       </motion.div>
 
-      {state.kind === "loading" ? (
-        <p role="status" className="mt-10 text-center text-muted-foreground">
-          Loading prices…
-        </p>
-      ) : null}
+      {state.kind === "loading" ? <LoadingState label="Loading prices…" className="mt-10 py-4" /> : null}
 
       {state.kind === "error" ? (
         <div
@@ -193,17 +267,11 @@ export function PricingSection({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
 
       {state.kind === "ready" ? (
         <>
-          <motion.ul
-            initial="hidden"
-            whileInView="show"
-            viewport={{ once: true, margin: "-60px" }}
-            transition={{ staggerChildren: 0.08 }}
-            className="mt-10 grid gap-4 lg:grid-cols-3"
-          >
+          <ul className="mt-12 grid items-start gap-4 lg:grid-cols-3">
             {state.plans.map((p, i) => (
-              <PlanCard key={p.code} plan={p} index={i} />
+              <PlanCard key={p.code} plan={p} index={i} count={state.plans.length} desktop={desktop} />
             ))}
-          </motion.ul>
+          </ul>
 
           <div className="fy-swirl mt-4 flex flex-wrap items-center justify-between gap-5 rounded-[22px] p-6 sm:p-7">
             <div className="max-w-xl">

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openRollbackDatabase, seedTwoCompanies, skipReason, type RollbackDb, type Seed } from "./db-support";
 
@@ -210,8 +211,8 @@ describe.skipIf(!!reason)("RLS (dev database, rolled back)", () => {
         select code, monthly_fee_zar::text, status from public.plan_catalog where version = 1 order by plan_catalog.monthly_fee_zar`;
       expect(rows.map((r) => [r.code, r.monthly_fee_zar, r.status])).toEqual([
         ["essential", "2999.00", "draft"],
-        ["professional", "7500.00", "draft"],
-        ["business", "15000.00", "draft"],
+        ["professional", "7499.00", "draft"],
+        ["business", "14999.00", "draft"],
       ]);
       expect(await db.attempt(() => db.conn`update public.plan_catalog set monthly_fee_zar = 0`)).toEqual({
         ok: false,
@@ -432,6 +433,136 @@ describe.skipIf(!!reason)("RLS (dev database, rolled back)", () => {
       } finally {
         await db.resetContext();
       }
+    });
+  });
+
+  // Security review L1 (migration 0020): the database repeats the API's role rules, so a missed check in a
+  // route or service can't let someone change members, invitations or company settings above their role.
+  describe("role guards (migration 0020)", () => {
+    let hrMgr: { id: string; membership: string };
+    let adminInvite: string;
+
+    beforeAll(async () => {
+      await db.resetContext();
+      const id = randomUUID();
+      const email = `a-hr-${id.slice(0, 8)}@it.owentech.invalid`;
+      await db.conn`insert into auth.users (id, email, aud, role, email_confirmed_at)
+        values (${id}, ${email}, 'authenticated', 'authenticated', now())`;
+      await db.conn`insert into public.user_profiles (id, email, full_name) values (${id}, ${email}, 'IT a-hr')`;
+      const [m] = await db.conn<{ id: string }[]>`
+        insert into public.company_memberships (company_id, user_id, role)
+        values (${s.coA.id}, ${id}, 'hr_manager') returning id`;
+      hrMgr = { id, membership: m!.id };
+      const [inv] = await db.conn<{ id: string }[]>`
+        insert into public.company_invitations (company_id, email, role, expires_at)
+        values (${s.coA.id}, ${`a-admin-invitee-${id.slice(0, 8)}@it.owentech.invalid`}, 'company_admin',
+                now() + interval '7 days') returning id`;
+      adminInvite = inv!.id;
+    });
+
+    const as = async <T>(userId: string, fn: () => Promise<T>) => {
+      await db.asApi(s.coA.id, userId);
+      try {
+        return await db.attempt(fn);
+      } finally {
+        await db.resetContext();
+      }
+    };
+    const invite = (role: string) => () =>
+      db.conn`insert into public.company_invitations (company_id, email, role, status, expires_at)
+              values (${s.coA.id}, ${`guard-${randomUUID().slice(0, 8)}@it.owentech.invalid`}, ${role}, 'pending',
+                      now() + interval '1 day')`;
+
+    it("an employee can't change members, invite anyone or edit company settings", async () => {
+      const emp = s.users.aEmployee.id;
+      expect(
+        await as(
+          emp,
+          () =>
+            db.conn`update public.company_memberships set role = 'company_admin' where id = ${s.memberships.aEmployee}`,
+        ),
+      ).toEqual({ ok: false, code: "OTRG1" });
+      expect(await as(emp, invite("employee"))).toEqual({ ok: false, code: "OTRG1" });
+      expect(
+        await as(emp, () => db.conn`update public.companies set name = 'pwned' where id = ${s.coA.id}`),
+      ).toEqual({ ok: false, code: "OTRG1" });
+      expect(
+        await as(
+          emp,
+          () => db.conn`update public.companies set hr_request_emails = false where id = ${s.coA.id}`,
+        ),
+      ).toEqual({ ok: false, code: "OTRG1" });
+    });
+
+    it("an HR manager invites only line managers and employees, and only when the company allows it", async () => {
+      expect((await as(hrMgr.id, invite("employee"))).ok).toBe(true);
+      expect((await as(hrMgr.id, invite("line_manager"))).ok).toBe(true);
+      expect(await as(hrMgr.id, invite("hr_manager"))).toEqual({ ok: false, code: "OTRG1" });
+      expect(await as(hrMgr.id, invite("company_admin"))).toEqual({ ok: false, code: "OTRG1" });
+      expect(
+        await as(
+          hrMgr.id,
+          () => db.conn`update public.company_invitations set status = 'revoked' where id = ${adminInvite}`,
+        ),
+        "revoking an admin invitation",
+      ).toEqual({ ok: false, code: "OTRG1" });
+      expect(
+        await as(
+          hrMgr.id,
+          () =>
+            db.conn`update public.company_invitations set role = 'company_admin' where id = ${s.invitations.a}`,
+        ),
+        "raising an invitation to admin",
+      ).toEqual({ ok: false, code: "OTRG1" });
+      expect(
+        await as(
+          hrMgr.id,
+          () =>
+            db.conn`update public.company_memberships set role = 'company_admin' where id = ${hrMgr.membership}`,
+        ),
+        "promoting themselves",
+      ).toEqual({ ok: false, code: "OTRG1" });
+
+      await db.conn`update public.companies set hr_managers_can_invite = false where id = ${s.coA.id}`;
+      try {
+        expect(await as(hrMgr.id, invite("employee"))).toEqual({ ok: false, code: "OTRG1" });
+      } finally {
+        await db.conn`update public.companies set hr_managers_can_invite = true where id = ${s.coA.id}`;
+      }
+    });
+
+    it("a company admin can do all of it, but not remove the last active admin", async () => {
+      const admin = s.users.aAdmin.id;
+      const changed = await as(admin, async () => {
+        await db.conn`update public.company_memberships set role = 'line_manager' where id = ${s.memberships.aEmployee}`;
+        await invite("company_admin")();
+        await db.conn`update public.company_invitations set status = 'revoked' where id = ${adminInvite}`;
+        await db.conn`update public.companies set name = 'IT Alpha renamed' where id = ${s.coA.id}`;
+        return true;
+      });
+      expect(changed).toEqual({ ok: true, value: true });
+      expect(
+        await as(
+          admin,
+          () =>
+            db.conn`update public.company_memberships set role = 'employee' where id = ${s.memberships.aAdmin}`,
+        ),
+      ).toEqual({ ok: false, code: "OTRG2" });
+      expect(
+        await as(
+          admin,
+          () =>
+            db.conn`update public.company_memberships set status = 'deactivated' where id = ${s.memberships.aAdmin}`,
+        ),
+      ).toEqual({ ok: false, code: "OTRG2" });
+    });
+
+    it("leaves the owner-run privileged functions and migrations alone (no app_api role)", async () => {
+      const r = await db.attempt(
+        () =>
+          db.conn`update public.company_memberships set role = 'employee' where id = ${s.memberships.aAdmin}`,
+      );
+      expect(r.ok).toBe(true);
     });
   });
 });
