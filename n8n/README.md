@@ -12,8 +12,10 @@ app problem → system_incidents (counted, deduplicated) → notification_outbox
 
 - `workflows/incident-alert.json`: the workflow to import. It has **no credentials** in it.
   - **Incident webhook:** `POST /webhook/owentech-incident`. It replies through the "Respond to Webhook" nodes.
+  - **Compute signature** (Crypto node): HMAC-SHA256 of `<timestamp>.<body>` with the secret from its Crypto
+    credential.
   - **Verify and format** (Code node):
-    - checks the HMAC signature (`X-OwenTech-Signature`) and that `X-OwenTech-Timestamp` is within 5 minutes;
+    - compares that with the HMAC signature (`X-OwenTech-Signature`), in constant time, and checks that `X-OwenTech-Timestamp` is within 5 minutes;
     - skips deliveries it has already handled (`X-OwenTech-Delivery`);
     - builds the email subject `[OwenTech HR Intelligence][SEVERITY][environment] <service> incident <short-id>`
       and the body (spec §10.3).
@@ -41,55 +43,72 @@ npm run simulate:incident -- --env local --scenario all
 `npm run n8n:mock -- --fail` answers `503` to everything, so you can watch retries on the Platform page. To see
 the full dead-letter quickly, see "Testing retries and dead-letter" below.
 
-## Run real n8n on your computer (decision 3: free, for testing)
+## Set up n8n
 
-1. Start n8n with the two settings the workflow needs (Git Bash):
+The workflow runs the same on n8n Cloud and on n8n you run yourself. It needs two credentials, which you create
+inside n8n after importing; the repository's copy has none:
+
+- **Crypto** (on the **Compute signature** node): its **Hmac Secret** is the shared secret, the same value as the
+  app's `N8N_WEBHOOK_SHARED_SECRET`. n8n stores it encrypted.
+- **SMTP** (on the **Email OwenTech** node): Gmail for now, Resend at launch (decision 4).
+
+The Code node reads no environment variables (n8n Cloud has none) and imports no modules.
+
+### On n8n Cloud (staging)
+
+1. Make a fresh secret in Git Bash and keep it in your password manager (never in chat or a file):
 
    ```bash
-   NODE_FUNCTION_ALLOW_BUILTIN=crypto \
-   OWENTECH_WEBHOOK_SECRET='<same value as N8N_WEBHOOK_SHARED_SECRET>' \
-   OWENTECH_ALERT_EMAIL='<your inbox>' \
-   OWENTECH_ALERT_FROM='<the Gmail address you send from>' \
-   npx n8n
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
 
-   - `NODE_FUNCTION_ALLOW_BUILTIN=crypto` lets the Code node check the signature. n8n blocks built-in modules
-     by default.
-   - The `OWENTECH_*` values are read with `$env` in the workflow.
-   - If your n8n version blocks `$env` in nodes, also set `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`.
-
-2. Open http://localhost:5678, create your owner account, then **Import from file** →
+2. Sign up at n8n.io and start the free trial. Pick an instance name, for example `owentech-alerts`; your
+   address becomes `https://<name>.app.n8n.cloud`.
+3. **Workflows → Create workflow →** the `…` menu at the top right **→ Import from file →**
    `n8n/workflows/incident-alert.json`.
-
-3. **Email credential** (decision 4: Gmail for local testing, Resend from staging):
-   - Open **Email OwenTech** → Credential → **SMTP**.
-   - For Gmail: host `smtp.gmail.com`, port `465`, SSL on. The user is your Gmail address, and the password is
-     a Gmail **app password** (Google account → Security → App passwords), never your normal password.
-   - Later, for Resend: host `smtp.resend.com`, port `465`, user `resend`, and the password is your Resend API
-     key.
-
-4. **Publish** (activate) the workflow, then check it is live:
+4. Open **Compute signature** → **Credential to connect with → Create new credential → Crypto**. Paste the secret
+   into **Hmac Secret**, leave the other fields empty, and **Save**.
+5. Open **Email OwenTech**:
+   - **From Email:** `OwenTech alerts <the Gmail address you send from>`; **To Email:** the inbox for alerts.
+     Both replace the `replace-me@example.com` placeholders.
+   - **Credential → Create new credential → SMTP:** host `smtp.gmail.com`, port `465`, SSL on, user your Gmail
+     address, password a Gmail **app password** (Google account → Security → 2-Step Verification must be on →
+     App passwords), never your normal password.
+6. **Save**, then **Publish** (activate) the workflow.
+7. Open **Incident webhook** → **Production URL**: `https://<name>.app.n8n.cloud/webhook/owentech-incident`. That
+   is the app's `N8N_INCIDENT_WEBHOOK_URL`; the secret from step 1 is `N8N_WEBHOOK_SHARED_SECRET`. Both go in
+   Render (`docs/deployment-runbook.md` §2).
+8. Check it is live:
 
    ```bash
-   curl -i -X POST http://localhost:5678/webhook/owentech-incident -H "Content-Type: application/json" -d '{}'
+   curl -i -X POST https://<name>.app.n8n.cloud/webhook/owentech-incident -H "Content-Type: application/json" -d '{}'
    ```
 
-   `401` means it is live and refusing unsigned requests. A `404` means it isn't published yet, or the
-   **Incident webhook** node's Path isn't `owentech-incident`.
+   `401` means it is live and refusing unsigned requests. `404` means it isn't published, or the path isn't
+   `owentech-incident`. `500` usually means the Crypto credential is missing.
 
-   The production URL is `http://localhost:5678/webhook/owentech-incident`, the same
-   URL the mock uses. Stop `npm run n8n:mock` first, because both use port 5678.
+When the trial ends the workflow stops answering. The app keeps working: alerts retry for about 4 hours, then show
+as **Not delivered** on the Platform page.
 
-5. Run `npm run simulate:incident -- --env local --scenario db`, and you should get the email within a few
-   seconds.
+### On your computer (decision 3: free, for testing)
+
+1. Start n8n: `npx n8n` (or n8n's Docker image; see the checklist below about the npm package). No settings are
+   needed.
+2. Open http://localhost:5678, create your owner account, and do steps 3 to 6 above.
+3. The Production URL is `http://localhost:5678/webhook/owentech-incident`, the same URL the mock uses. Stop
+   `npm run n8n:mock` first, because both use port 5678. Check it with the `curl` from step 8.
+4. Later, for Resend: SMTP host `smtp.resend.com`, port `465`, user `resend`, and the password is your Resend API
+   key.
+
+Then run `npm run simulate:incident -- --env local --scenario db`, and you should get the email within a few
+seconds.
 
 ## Checklist before staging (M10)
 
 - [ ] n8n is hosted (n8n Cloud, or self-hosted on Render) with HTTPS. Staging and production workers refuse to
       start without an `https://` webhook URL and a secret.
-- [ ] The secret is a fresh value in **both** places: the host's secret settings (`N8N_WEBHOOK_SHARED_SECRET`)
-      and n8n (`OWENTECH_WEBHOOK_SECRET`). n8n Cloud can't set environment variables. There, store the secret
-      in a Crypto credential and change the Code node to an HMAC (Crypto) node, then update the repo test.
+- [x] The secret is a fresh value in **both** places: Render (`N8N_WEBHOOK_SHARED_SECRET`) and n8n's Crypto
+      credential (**Hmac Secret**). The workflow needs no environment variables, so it runs on n8n Cloud.
 - [ ] The SMTP credential is switched to Resend, from a verified sending domain.
 - [ ] `npm run simulate:incident -- --env staging --scenario all` emails you. Then resolve the test incidents
       on the Platform page.
