@@ -16,13 +16,27 @@
       }
     },
     {
+      "id": "5d0c5a3e-1f2b-4c3d-9e4f-5a6b7c8d9e08",
+      "name": "Compute signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [240, 0],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ String($json.headers['x-owentech-timestamp'] || '') + '.' + JSON.stringify($json.body) }}",
+        "dataPropertyName": "expectedSignature",
+        "encoding": "hex"
+      }
+    },
+    {
       "id": "5d0c5a3e-1f2b-4c3d-9e4f-5a6b7c8d9e02",
       "name": "Verify and format",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [240, 0],
+      "position": [480, 0],
       "parameters": {
-        "jsCode": "// OwenTech incident alert: verify, de-duplicate and format (M8, threat model T11/T12).\n// Needs on self-hosted n8n: NODE_FUNCTION_ALLOW_BUILTIN=crypto, and OWENTECH_WEBHOOK_SECRET in n8n's\n// environment (the same value as the app's N8N_WEBHOOK_SHARED_SECRET). See n8n/README.md.\nconst crypto = require('crypto');\nconst secret = $env.OWENTECH_WEBHOOK_SECRET;\nconst item = $input.first().json;\nconst headers = item.headers || {};\nconst timestamp = String(headers['x-owentech-timestamp'] || '');\nconst signature = String(headers['x-owentech-signature'] || '');\nconst delivery = String(headers['x-owentech-delivery'] || '');\nconst p = item.body || {};\n// The app signs compact JSON.stringify output, which re-serialises byte for byte.\nconst body = JSON.stringify(item.body);\nconst now = Math.floor(Date.now() / 1000);\n\nlet action = 'reject';\nlet reason = 'missing_headers';\nif (!secret || secret.length < 32) {\n  reason = 'secret_not_configured';\n} else if (timestamp && signature) {\n  if (!/^\\d{9,11}$/.test(timestamp)) reason = 'bad_timestamp';\n  else if (Math.abs(now - Number(timestamp)) > 300) reason = 'stale_timestamp';\n  else {\n    const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');\n    const a = Buffer.from(expected, 'utf8');\n    const b = Buffer.from(signature, 'utf8');\n    if (a.length === b.length && crypto.timingSafeEqual(a, b)) { action = 'send'; reason = ''; }\n    else reason = 'bad_signature';\n  }\n}\n\n// Skip deliveries already handled (a retry after a lost response). Kept for the last 500 deliveries.\nif (action === 'send') {\n  const memory = $getWorkflowStaticData('global');\n  const seen = Array.isArray(memory.deliveries) ? memory.deliveries : [];\n  if (delivery && seen.includes(delivery)) action = 'duplicate';\n  else { seen.push(delivery); memory.deliveries = seen.slice(-500); }\n}\n\nconst severity = String(p.severity || 'unknown').toUpperCase();\nconst subject = '[OwenTech HR Intelligence][' + severity + '][' + p.environment + '] ' + p.service +\n  ' incident ' + p.shortId;\nconst lines = [\n  p.summary,\n  '',\n  'Incident: ' + p.incidentId + (p.followUp ? ' (still happening)' : ''),\n  'Fingerprint: ' + p.fingerprint,\n  'Severity: ' + severity,\n  'Environment and service: ' + p.environment + ' / ' + p.service,\n  'Event: ' + p.eventType + (p.detailCode ? ' (' + p.detailCode + ')' : ''),\n  'Occurrences: ' + p.occurrenceCount,\n  'First seen: ' + p.firstSeenAt,\n  'Last seen: ' + p.lastSeenAt,\n];\nif (p.companyId) lines.push('Company ID: ' + p.companyId);\nif (p.correlationId) lines.push('Request ID: ' + p.correlationId);\nlines.push('', 'Open the Platform page: ' + p.dashboardUrl);\n\nreturn [{ json: {\n  action,\n  reason,\n  delivery,\n  subject: action === 'reject' ? '' : subject,\n  text: action === 'reject' ? '' : lines.join('\\n'),\n} }];\n"
+        "jsCode": "// OwenTech incident alert: verify, de-duplicate and format (M8, threat model T11/T12).\n// Runs on n8n Cloud and self-hosted alike, with no module imports or environment reads. The HMAC is computed by the\n// \"Compute signature\" Crypto node, whose secret lives in an encrypted Crypto credential (Hmac Secret = the\n// app's N8N_WEBHOOK_SHARED_SECRET). See n8n/README.md.\nconst item = $input.first().json;\nconst headers = item.headers || {};\nconst timestamp = String(headers['x-owentech-timestamp'] || '');\nconst signature = String(headers['x-owentech-signature'] || '');\nconst delivery = String(headers['x-owentech-delivery'] || '');\nconst computed = String(item.expectedSignature || '');\nconst p = item.body || {};\nconst now = Math.floor(Date.now() / 1000);\n\n// Constant-time comparison (both strings are public-length hex signatures).\nfunction sameText(a, b) {\n  if (a.length !== b.length) return false;\n  let diff = 0;\n  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  return diff === 0;\n}\n\nlet action = 'reject';\nlet reason = 'missing_headers';\nif (!/^[0-9a-f]{64}$/.test(computed)) {\n  reason = 'secret_not_configured';\n} else if (timestamp && signature) {\n  if (!/^\\d{9,11}$/.test(timestamp)) reason = 'bad_timestamp';\n  else if (Math.abs(now - Number(timestamp)) > 300) reason = 'stale_timestamp';\n  else if (sameText('sha256=' + computed, signature)) { action = 'send'; reason = ''; }\n  else reason = 'bad_signature';\n}\n\n// Skip deliveries already handled (a retry after a lost response). Kept for the last 500 deliveries.\nif (action === 'send') {\n  const memory = $getWorkflowStaticData('global');\n  const seen = Array.isArray(memory.deliveries) ? memory.deliveries : [];\n  if (delivery && seen.includes(delivery)) action = 'duplicate';\n  else { seen.push(delivery); memory.deliveries = seen.slice(-500); }\n}\n\nconst severity = String(p.severity || 'unknown').toUpperCase();\nconst subject = '[OwenTech HR Intelligence][' + severity + '][' + p.environment + '] ' + p.service +\n  ' incident ' + p.shortId;\nconst lines = [\n  p.summary,\n  '',\n  'Incident: ' + p.incidentId + (p.followUp ? ' (still happening)' : ''),\n  'Fingerprint: ' + p.fingerprint,\n  'Severity: ' + severity,\n  'Environment and service: ' + p.environment + ' / ' + p.service,\n  'Event: ' + p.eventType + (p.detailCode ? ' (' + p.detailCode + ')' : ''),\n  'Occurrences: ' + p.occurrenceCount,\n  'First seen: ' + p.firstSeenAt,\n  'Last seen: ' + p.lastSeenAt,\n];\nif (p.companyId) lines.push('Company ID: ' + p.companyId);\nif (p.correlationId) lines.push('Request ID: ' + p.correlationId);\nlines.push('', 'Open the Platform page: ' + p.dashboardUrl);\n\nreturn [{ json: {\n  action,\n  reason,\n  delivery,\n  subject: action === 'reject' ? '' : subject,\n  text: action === 'reject' ? '' : lines.join('\\n'),\n} }];\n"
       }
     },
     {
@@ -30,7 +44,7 @@
       "name": "Signature valid?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [480, 0],
+      "position": [720, 0],
       "parameters": {
         "conditions": {
           "options": {
@@ -59,7 +73,7 @@
       "name": "Reject (401)",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [720, -160],
+      "position": [960, -160],
       "parameters": {
         "respondWith": "json",
         "responseBody": "={\"ok\": false}",
@@ -73,7 +87,7 @@
       "name": "Already sent?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [720, 80],
+      "position": [960, 80],
       "parameters": {
         "conditions": {
           "options": {
@@ -102,10 +116,10 @@
       "name": "Email OwenTech",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
-      "position": [960, 160],
+      "position": [1200, 160],
       "parameters": {
-        "fromEmail": "={{ $env.OWENTECH_ALERT_FROM }}",
-        "toEmail": "={{ $env.OWENTECH_ALERT_EMAIL }}",
+        "fromEmail": "OwenTech alerts <replace-me@example.com>",
+        "toEmail": "replace-me@example.com",
         "subject": "={{ $json.subject }}",
         "emailFormat": "text",
         "text": "={{ $json.text }}",
@@ -117,7 +131,7 @@
       "name": "OK (200)",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1200, 80],
+      "position": [1440, 80],
       "parameters": {
         "respondWith": "json",
         "responseBody": "={\"ok\": true}",
@@ -132,7 +146,7 @@
       "main": [
         [
           {
-            "node": "Verify and format",
+            "node": "Compute signature",
             "type": "main",
             "index": 0
           }
@@ -191,6 +205,17 @@
         [
           {
             "node": "OK (200)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute signature": {
+      "main": [
+        [
+          {
+            "node": "Verify and format",
             "type": "main",
             "index": 0
           }

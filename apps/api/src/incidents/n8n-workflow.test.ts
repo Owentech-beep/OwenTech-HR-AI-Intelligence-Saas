@@ -1,18 +1,31 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { incidentEmailSubject, type IncidentWebhookPayload } from "@owentech/shared";
 import { signBody } from "./signature";
 
 /**
  * M8: runs the n8n workflow's own Code node (n8n/workflows/incident-alert.json) against alerts signed exactly as
- * the notifier signs them, so the app and the workflow can't drift apart. n8n itself isn't needed: the node's
- * globals ($input, $env, $getWorkflowStaticData, require) are provided here the way n8n provides them.
+ * the notifier signs them, so the app and the workflow can't drift apart. n8n itself isn't needed: the "Compute
+ * signature" Crypto node is reproduced from its own expression (HMAC-SHA256, hex, with the credential's secret),
+ * and the Code node's globals ($input, $getWorkflowStaticData) are provided the way n8n provides them.
  */
 const workflow = JSON.parse(
   readFileSync(new URL("../../../../n8n/workflows/incident-alert.json", import.meta.url), "utf8"),
 ) as { nodes: { name: string; type: string; parameters: Record<string, unknown>; credentials?: unknown }[] };
 const code = workflow.nodes.find((n) => n.type === "n8n-nodes-base.code")!.parameters.jsCode as string;
+const cryptoNode = workflow.nodes.find((n) => n.type === "n8n-nodes-base.crypto")!;
+const valueExpression = (cryptoNode.parameters.value as string)
+  .replace(/^=\{\{\s*/, "")
+  .replace(/\s*\}\}$/, "");
+
+/** What the Crypto node adds to the item: HMAC of its own `value` expression, or nothing without a secret. */
+function cryptoNodeOutput(json: Record<string, unknown>, secret: string | null) {
+  if (secret === null) return json;
+  const value = new Function("$json", `return (${valueExpression});`)(json) as string;
+  const name = cryptoNode.parameters.dataPropertyName as string;
+  return { ...json, [name]: createHmac("sha256", secret).update(value).digest("hex") };
+}
 const SECRET = "n8n-test-secret-0123456789abcdef0123456789";
 
 const payload: IncidentWebhookPayload = {
@@ -40,16 +53,16 @@ function runNode(
   headers: Record<string, string>,
   rawBody: string,
   memory: Record<string, unknown>,
-  secret = SECRET,
+  secret: string | null = SECRET,
 ) {
-  const fn = new Function("require", "$env", "$input", "$getWorkflowStaticData", code) as (
+  const fn = new Function("$input", "$getWorkflowStaticData", code) as (
     ...a: unknown[]
   ) => { json: { action: string; reason: string; subject: string; text: string } }[];
   // n8n lowercases header names and parses the JSON body.
   const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
-  const input = { first: () => ({ json: { headers: lower, body: JSON.parse(rawBody) } }) };
-  return fn(createRequire(import.meta.url), { OWENTECH_WEBHOOK_SECRET: secret }, input, () => memory)[0]!
-    .json;
+  const json = cryptoNodeOutput({ headers: lower, body: JSON.parse(rawBody) }, secret);
+  const input = { first: () => ({ json }) };
+  return fn(input, () => memory)[0]!.json;
 }
 
 function signed(body = JSON.stringify(payload), ts = Math.floor(Date.now() / 1000), delivery = "delivery-1") {
@@ -102,7 +115,7 @@ describe("n8n incident workflow", () => {
     const old = signed(JSON.stringify(payload), Math.floor(Date.now() / 1000) - 301);
     expect(runNode(old.headers, old.body, {})).toMatchObject({ action: "reject", reason: "stale_timestamp" });
     expect(runNode({}, body, {})).toMatchObject({ action: "reject", reason: "missing_headers" });
-    expect(runNode(headers, body, {}, "")).toMatchObject({
+    expect(runNode(headers, body, {}, null)).toMatchObject({
       action: "reject",
       reason: "secret_not_configured",
     });
@@ -119,9 +132,27 @@ describe("n8n incident workflow", () => {
     expect(hook.webhookId).not.toBe(hook.parameters.path);
   });
 
-  it("ships without credentials or secrets", () => {
+  it("runs on n8n Cloud: no require, no $env, the secret only in a Crypto credential", () => {
+    expect(code).not.toMatch(/require\(|\$env/);
+    expect(JSON.stringify(workflow)).not.toMatch(/\$env/);
+    expect(cryptoNode.parameters).toMatchObject({
+      action: "hmac",
+      type: "SHA256",
+      encoding: "hex",
+      dataPropertyName: "expectedSignature",
+    });
+    const wired = (workflow as unknown as { connections: Record<string, { main: { node: string }[][] }> })
+      .connections;
+    expect(wired["Incident webhook"]!.main[0]![0]!.node).toBe("Compute signature");
+    expect(wired["Compute signature"]!.main[0]![0]!.node).toBe("Verify and format");
+  });
+
+  it("ships without credentials, secrets or real email addresses", () => {
     const text = JSON.stringify(workflow);
     expect(workflow.nodes.some((n) => n.credentials)).toBe(false);
     expect(text).not.toMatch(/sk-ant-|re_[A-Za-z0-9]{8}|@gmail\.com|password/i);
+    const email = workflow.nodes.find((n) => n.type === "n8n-nodes-base.emailSend")!.parameters;
+    expect(email.toEmail).toBe("replace-me@example.com");
+    expect(email.fromEmail).toContain("<replace-me@example.com>");
   });
 });
