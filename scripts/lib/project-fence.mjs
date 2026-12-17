@@ -111,8 +111,8 @@ export function assertAllowedTarget(env, { script, stagingRef = stagingRefFromCo
       allowed.size === 0
         ? "Set E2E_SUPABASE_PROJECT_REF in your local .env to the DEV project's ref (the 20 letters and digits " +
             "before .supabase.co in SUPABASE_URL). The database scripts only run on the dev or staging project."
-        : `${targets.map((t) => t.name).join(", ")} point at a project that is neither the dev project ` +
-            "(E2E_SUPABASE_PROJECT_REF) nor staging (deploy/staging.json).",
+        : "These settings point at a project that is neither the dev project (E2E_SUPABASE_PROJECT_REF) nor " +
+            `staging (deploy/staging.json): ${targets.map((t) => t.name).join(", ")}.`,
     );
   }
   return target;

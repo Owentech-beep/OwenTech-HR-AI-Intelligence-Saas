@@ -1,0 +1,84 @@
+# Deployment runbook (staging)
+
+Status: **first version, M10 step 3 (2026-12-17).** Completed with real timings in M10 steps 5–7. Plan:
+`docs/plans/m10-staging.md`. There is no production deployment yet: production needs Owen's approval **and** the
+POPIA/contract review (`docs/decisions-for-owen.md` D).
+
+## 1. What runs where
+
+| Piece                 | Where                                          | Notes                                                                                 |
+| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------- |
+| API                   | Render web service `owentech-hr-api-staging`   | Free plan until the first customer; also runs the background work (RUN_WORKER_IN_API) |
+| Worker                | inside the API on the free tier                | `tier: "paid"` in `deploy/staging.json` makes it a separate `0.5c-512mb` service      |
+| Web app               | Render static site `owentech-hr-web-staging`   | Security headers and the page rewrite come from `render.yaml`                         |
+| Database, Auth, files | Supabase project for staging, `eu-west-1`      | Separate from dev; synthetic data only                                                |
+| Incident alerts       | n8n Cloud (trial) → email to Owen              | After the trial, alerts dead-letter and show on the Platform page                     |
+| Uptime                | free external monitor on `/api/v1/health/live` | Every 5 minutes; also keeps the free API awake                                        |
+
+`render.yaml` is generated: change `deploy/staging.json` (or `apps/web/src/securityHeaders.ts`) and run
+`npm run render:blueprint`. Never edit `render.yaml` by hand; a test fails if it drifts.
+
+## 2. Secrets: names and where each one goes
+
+Values are pasted into the dashboards only: never into chat, files or commits.
+
+**GitHub → Settings → Environments → `staging` → Environment secrets** (used only by the two manual workflows):
+
+| Name                        | What it is                                                                                                                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STAGING_DATABASE_URL`      | The staging project's **owner** connection, **Session pooler** string (Supabase → Connect → Session pooler; user `postgres.<ref>`, port 5432). GitHub's runners have no IPv6, so the direct host fails. |
+| `RENDER_DEPLOY_HOOK_API`    | Render → API service → Settings → Deploy Hook                                                                                                                                                           |
+| `RENDER_DEPLOY_HOOK_WEB`    | Render → web static site → Settings → Deploy Hook                                                                                                                                                       |
+| `RENDER_DEPLOY_HOOK_WORKER` | Only on the paid tier: Render → worker service → Settings → Deploy Hook                                                                                                                                 |
+
+**Render (asked once when the Blueprint is created; later under each service → Environment):**
+
+| Name                                                    | Service                      | What it is                                                                                                                         |
+| ------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                          | API (and worker on paid)     | The restricted `app_api_login` connection (migration 0007), **Transaction pooler** string. Never the owner (`postgres`) login.     |
+| `SUPABASE_SERVICE_ROLE_KEY`                             | API (and worker on paid)     | Staging project → Settings → API keys                                                                                              |
+| `VOYAGE_API_KEY`                                        | API (and worker on paid)     | Voyage free key                                                                                                                    |
+| `ANTHROPIC_API_KEY`                                     | API                          | Leave empty until there is credit: the assistant then shows "not available yet"                                                    |
+| `N8N_INCIDENT_WEBHOOK_URL`, `N8N_WEBHOOK_SHARED_SECRET` | API on free (worker on paid) | From the n8n workflow (`n8n/README.md`); the secret is at least 32 characters. Required: the worker refuses to start without them. |
+| `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM`                  | API on free (worker on paid) | Leave empty until Resend is set up at launch: HR request emails are then skipped                                                   |
+| `VITE_SUPABASE_ANON_KEY`                                | web                          | Staging project's publishable (anon) key                                                                                           |
+
+Public values (URLs, `NODE_ENV=staging`, `RUN_WORKER_IN_API`, Node version) are already in `render.yaml`.
+
+## 3. Deploy
+
+1. Merge the pull request on GitHub and wait for CI on `main` to pass.
+2. GitHub → **Actions → Deploy staging → Run workflow** (leave "commit" empty for the latest `main`).
+3. The workflow checks the commit, migrates the staging database, deploys the API and web app on Render, waits
+   until both report the new commit, and runs `npm run smoke -- staging`. The run's summary shows the commit.
+
+The free API sleeps after 15 idle minutes and takes about a minute to wake; the workflow and the smoke tests
+wait for it.
+
+## 4. Roll back
+
+Migrations are forward-only and additive, so older code keeps working on the newer database.
+
+- **Quickest:** GitHub → Actions → Deploy staging → Run workflow, with **commit** = the last good commit on `main`
+  (from an earlier run's summary). It migrates nothing new, deploys that commit and runs the smoke tests.
+  Works for commits from M10 step 3 onwards (older commits lack the deploy tooling).
+- **If GitHub is unavailable:** Render → service → Events → pick the previous deploy → Rollback. Do both the API
+  and the web app.
+
+Tried on staging in M10 step 6 (time to be recorded here).
+
+## 5. Backup and restore
+
+- **Staging (free Supabase):** no downloadable daily backups. GitHub → Actions → **Restore drill (staging)** →
+  Run workflow dumps staging's data, restores it into a throwaway database inside the run and compares the row
+  count of every table. The copy is deleted with the run; nothing is uploaded.
+- **Production (later, Supabase Pro):** daily backups kept 7 days, optionally point-in-time recovery; restoring
+  is done from the Supabase dashboard into a new project, then `DATABASE_URL` is switched. Written out before
+  production.
+
+Last drill: not run yet (M10 step 6).
+
+## 6. If the staging database is paused
+
+Free Supabase projects pause after a week without activity. Supabase dashboard → the staging project →
+**Restore project**, wait for it to come up, then re-run the smoke tests (`npm run smoke -- staging`).

@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { securityHeaders } from "./src/securityHeaders";
+import { appVersionPlugin } from "./src/appVersion";
 
 const ENV_DIR = "../..";
 
@@ -10,7 +11,7 @@ export default defineConfig(({ mode, isPreview }) => {
   // Public VITE_* values only (a value already set in the shell wins over the .env file).
   const env = loadEnv(mode, ENV_DIR, "VITE_");
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), appVersionPlugin(process.env.RENDER_GIT_COMMIT)],
     // Read VITE_* values from the repo-root .env. Only VITE_-prefixed (public) values reach the browser.
     envDir: ENV_DIR,
     server: { port: 5173, strictPort: true },
