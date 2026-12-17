@@ -229,3 +229,19 @@ Please answer §4.1–4.9 (a "yes to all recommendations" is fine), plus:
   - Region: dev is `eu-west-1` (Ireland); Render has no Irish region, so Frankfurt stays; the staging Supabase
     project goes in `eu-west-1` too.
   - **Before the first customer:** switch to `tier: "paid"` (separate worker), as remembered for Owen.
+- **Step 2 done (2026-12-17): project fence, staging bootstrap rule, smoke tests.**
+  - `scripts/lib/project-fence.mjs`: `db:migrate` and `dev:bootstrap` now run only on the dev project
+    (`E2E_SUPABASE_PROJECT_REF`), the staging project (`deploy/staging.json`) or a localhost database (CI), and
+    every Supabase/database URL in use must point at that same one. Anything else, production included, is
+    refused even with `NODE_ENV=development`; messages name settings, never values. Tested (9 tests) and tried:
+    without `E2E_SUPABASE_PROJECT_REF` in `.env` both scripts now refuse, so **Owen adds that line** (the same one
+    M9's E2E fence needs).
+  - `dev:bootstrap` on staging accepts only company names ending in "(synthetic)".
+  - `npm run smoke -- staging [--expect-version <commit>]`: read-only checks with no sign-in (API alive and on
+    the expected commit, database reachable, error envelope without internals, CORS admits only the web app,
+    exact security headers, deep links, JavaScript files not swallowed by the page rewrite). It first waits up to
+    2 minutes for the free API to wake. Tested against the real API app and a stand-in static host, including
+    failing cases (wrong commit, missing header, wrong CORS origin, rewrite swallowing files, API down).
+  - Unchanged: the E2E fence stays dev-only; running the journeys against staging is designed in step 5.
+  - Checks: format, lint, typecheck clean; unit tests shared 74/74, API 599/599, web 212/212; builds pass.
+

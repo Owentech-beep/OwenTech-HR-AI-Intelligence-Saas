@@ -16,7 +16,8 @@
     "ai:eval": "tsx --env-file-if-exists=../../.env scripts/ai-eval.ts",
     "n8n:mock": "tsx --env-file-if-exists=../../.env scripts/n8n-mock.ts",
     "simulate:incident": "tsx --env-file-if-exists=../../.env scripts/simulate-incident.ts",
-    "render:blueprint": "tsx scripts/render-blueprint.ts"
+    "render:blueprint": "tsx scripts/render-blueprint.ts",
+    "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

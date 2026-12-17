@@ -5,12 +5,14 @@
 //
 // Each file runs in its own transaction and is recorded in public.schema_migrations with a SHA-256 checksum.
 // If an already-applied file has changed, the run stops: write a new migration instead of editing old ones.
-// Safety: refuses NODE_ENV=production or any prod-style flag. Never prints connection strings or other env values.
+// Safety: refuses NODE_ENV=production, any prod-style flag, and any database that isn't dev, staging or localhost
+// (scripts/lib/project-fence.mjs). Never prints connection strings or other env values.
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertAllowedTarget } from "./lib/project-fence.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -39,6 +41,15 @@ const statusOnly = args.includes("--status");
 
 // Migrations run as the table owner. Once the API's DATABASE_URL uses the restricted app_api_login role
 // (migration 0007), the owner (`postgres`) connection string lives in MIGRATION_DATABASE_URL.
+// M10 fence: only the dev project, the staging project (deploy/staging.json) or a localhost database (CI).
+let target;
+try {
+  target = assertAllowedTarget(process.env, { script: "db:migrate" });
+} catch (err) {
+  fail(err.message.replace(/^db:migrate: /, ""));
+}
+out(`Target: ${target}`);
+
 const DB_URL = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
 if (!DB_URL) {
   fail(

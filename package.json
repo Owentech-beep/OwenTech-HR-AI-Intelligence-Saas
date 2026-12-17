@@ -27,7 +27,8 @@
     "n8n:mock": "npm run n8n:mock -w @owentech/api --",
     "simulate:incident": "npm run simulate:incident -w @owentech/api --",
     "test:e2e": "playwright test -c tests/e2e",
-    "render:blueprint": "npm run render:blueprint -w @owentech/api --"
+    "render:blueprint": "npm run render:blueprint -w @owentech/api --",
+    "smoke": "npm run smoke -w @owentech/api --"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
