@@ -216,6 +216,11 @@ reviews the whole codebase (read-only) and the Lead fixes its findings.
     names, and two faults in the new tests themselves).
   - **Still flaky:** the web unit test "landing page with live pricing" failed once more in a full parallel run
     and passed alone (19/19) and in the next full run (208/208), even with the 5 s wait. Not fixed yet.
+    _Fixed 2026-12-17:_ the cause was the test time limit, not the wait. Vitest stops a test after 5 s, the same
+    as the 5 s findBy* wait, so the longer wait never helped. The first test in a file loads its pages from cold,
+    which took over 5 s with three suites running at once (the landing test and the assistant empty-state test
+    failed in about 6 of 9 such runs). The test limit is now 15 s (`vite.config.ts`) and the wait 10 s
+    (`src/test/setup.ts`). Afterwards: 35 of 36 runs passed with three suites at once. Single runs never failed.
 - **UI change requested by Owen (2026-12-15): loader, pricing layout and prices ending in 999.**
   - Loader: the "Luma spin" component (21st) as `components/ui/LumaSpin.tsx` (`LumaSpin` + `LoadingState`), in the
     brand green, animation in `index.css` (its inline `<style jsx>` is Next.js-only and the CSP blocks inline

@@ -2,10 +2,11 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
 import { cleanup, configure } from "@testing-library/react";
 
-// Lazily loaded pages can take over a second to import when the whole suite runs in parallel (the default
-// findBy* wait is 1 s, which made "landing page with live pricing" flaky under load). Tests still finish
-// as soon as the element appears; this only raises the ceiling.
-configure({ asyncUtilTimeout: 5000 });
+// The first test in a file pays for importing its lazily loaded pages from cold, which took over 5 s when
+// several suites ran at once (the landing and assistant empty-state tests timed out). Tests still finish as
+// soon as the element appears; this only raises the ceiling. It must stay below `testTimeout` in
+// vite.config.ts (15 s): with both at 5 s, the test timed out before the longer findBy* wait could help.
+configure({ asyncUtilTimeout: 10_000 });
 
 afterEach(() => {
   cleanup();
