@@ -23,7 +23,7 @@ import type { IncidentService } from "./incidents/service";
 import type { UsageService } from "./usage/service";
 
 export interface AppDeps {
-  env: Pick<Env, "APP_URL" | "NODE_ENV">;
+  env: Pick<Env, "APP_URL" | "NODE_ENV"> & Partial<Pick<Env, "RENDER_GIT_COMMIT">>;
   logger: Logger;
   readinessChecks?: Record<string, ReadinessCheck>;
   /** M2 auth/workspace/platform routes. Omitted only by tests that exercise the bare skeleton. */
@@ -89,7 +89,7 @@ export function createApp({
   );
   app.use(express.json({ limit: "100kb" }));
 
-  app.use(`${API_V1}/health`, healthRouter(readinessChecks));
+  app.use(`${API_V1}/health`, healthRouter(readinessChecks, { commit: env.RENDER_GIT_COMMIT }));
   // Per-IP limit for everything else under /api/v1 (health is answered above and never counted).
   app.use(API_V1, limiters.ip);
   // Public, unauthenticated: must be mounted before the tenancy router's catch-all authentication.

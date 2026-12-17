@@ -19,6 +19,21 @@ describe("health endpoints", () => {
     expect(healthLiveSchema.parse(res.body)).toEqual({ status: "ok" });
   });
 
+  it("GET /api/v1/health/live shows the deployed commit, shortened, when the host sets one (M10)", async () => {
+    const sha = "9F3A2C1B0E4D5A6B7C8D9E0F1A2B3C4D5E6F7A8B";
+    const app = createApp({ env: { ...env, RENDER_GIT_COMMIT: sha }, logger });
+    const res = await request(app).get("/api/v1/health/live");
+    expect(healthLiveSchema.parse(res.body)).toEqual({ status: "ok", version: "9f3a2c1" });
+  });
+
+  it("GET /api/v1/health/live ignores a commit value that isn't a git hash instead of echoing it", async () => {
+    for (const odd of ["", "main", "<script>", "abc12", "9f3a2c1 extra"]) {
+      const app = createApp({ env: { ...env, RENDER_GIT_COMMIT: odd }, logger });
+      const res = await request(app).get("/api/v1/health/live");
+      expect(res.body, odd).toEqual({ status: "ok" });
+    }
+  });
+
   it("GET /api/v1/health/ready is ready when all checks pass", async () => {
     const app = createApp({ env, logger, readinessChecks: { database: async () => true } });
     const res = await request(app).get("/api/v1/health/ready");

@@ -3,6 +3,15 @@ import type { HealthLive, HealthReady } from "@owentech/shared";
 
 export type ReadinessCheck = () => Promise<boolean>;
 
+/**
+ * M10: the deployed commit, shortened to 7 hex characters so smoke tests and the deploy workflow can see which
+ * version is live. Anything that isn't a git commit hash is dropped rather than echoed.
+ */
+export function shortCommit(sha: string | undefined): string | undefined {
+  const s = sha?.trim().toLowerCase();
+  return s && /^[0-9a-f]{7,40}$/.test(s) ? s.slice(0, 7) : undefined;
+}
+
 /** How long one readiness answer is reused (ms). */
 export const READY_CACHE_MS = 2_000;
 
@@ -14,8 +23,13 @@ export const READY_CACHE_MS = 2_000;
  */
 export function healthRouter(
   checks: Record<string, ReadinessCheck> = {},
-  { cacheMs = READY_CACHE_MS, now = Date.now }: { cacheMs?: number; now?: () => number } = {},
+  {
+    cacheMs = READY_CACHE_MS,
+    now = Date.now,
+    commit,
+  }: { cacheMs?: number; now?: () => number; commit?: string } = {},
 ): Router {
+  const version = shortCommit(commit);
   const router = Router();
   let cached: { at: number; body: HealthReady } | null = null;
   let running: Promise<HealthReady> | null = null;
@@ -36,7 +50,7 @@ export function healthRouter(
   }
 
   router.get("/live", (_req, res) => {
-    const body: HealthLive = { status: "ok" };
+    const body: HealthLive = version ? { status: "ok", version } : { status: "ok" };
     res.json(body);
   });
 

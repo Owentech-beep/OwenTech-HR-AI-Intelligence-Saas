@@ -65,4 +65,10 @@ describe("securityHeaders", () => {
     expect(h["Permissions-Policy"]).toContain("camera=()");
     expect(h["Content-Security-Policy"]).toBe(contentSecurityPolicy(deployed));
   });
+
+  it("tells browsers to stay on https when deployed, never for local testing", () => {
+    expect(securityHeaders(deployed)["Strict-Transport-Security"]).toBe("max-age=31536000");
+    const local = securityHeaders({ apiUrl: "http://localhost:3100" });
+    expect(local).not.toHaveProperty("Strict-Transport-Security");
+  });
 });

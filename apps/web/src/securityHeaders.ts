@@ -67,10 +67,20 @@ export function contentSecurityPolicy({ apiUrl, supabaseUrl }: SecurityHeaderOpt
   return directives.map((d) => d.join(" ")).join("; ");
 }
 
-/** Every header the web host sends with the app's pages and files. */
+/**
+ * Every header the web host sends with the app's pages and files. Render's static site sends exactly these:
+ * `render.yaml` is generated from this function (`npm run render:blueprint`, M10).
+ */
 export function securityHeaders(options: SecurityHeaderOptions): Record<string, string> {
+  const csp = contentSecurityPolicy(options);
+  // Deployed (https) only: browsers then refuse plain http for the site for a year. Never on localhost, where
+  // it would stick to the developer's browser.
+  const hsts: Record<string, string> = csp.includes("upgrade-insecure-requests")
+    ? { "Strict-Transport-Security": "max-age=31536000" }
+    : {};
   return {
-    "Content-Security-Policy": contentSecurityPolicy(options),
+    "Content-Security-Policy": csp,
+    ...hsts,
     "X-Content-Type-Options": "nosniff",
     // Older browsers that don't know frame-ancestors.
     "X-Frame-Options": "DENY",
