@@ -22,6 +22,20 @@ POPIA/contract review (`docs/decisions-for-owen.md` D).
 
 Values are pasted into the dashboards only: never into chat, files or commits.
 
+**Before adding any secret, restrict the `staging` environment to `main`** (security review, M10 step 4):
+GitHub → Settings → Environments → New environment `staging` → **Deployment branches and tags** → **Selected
+branches and tags** → add `main`. Without this, a workflow on any branch could name `environment: staging` and
+read the owner database login. Check it afterwards:
+
+```bash
+gh api repos/Owentech-beep/OwenTech-HR-AI-Intelligence-Saas/environments/staging --jq '.deployment_branch_policy'
+```
+
+It must not be `null`.
+
+**This repository is public, and so are its Actions logs.** The workflows print only commit hashes, HTTP status
+codes, versions, table names and row counts; never paste a secret into a workflow input.
+
 **GitHub → Settings → Environments → `staging` → Environment secrets** (used only by the two manual workflows):
 
 | Name                        | What it is                                                                                                                                                                                              |

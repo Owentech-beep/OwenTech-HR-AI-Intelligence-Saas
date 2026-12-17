@@ -117,3 +117,15 @@ describe("RUN_WORKER_IN_API (M10, staging on Render's free plan)", () => {
     expect(run("production")).toThrow(/staging only/);
   });
 });
+
+describe("records retention (M10)", () => {
+  it("defaults to 36 months and never accepts less", () => {
+    const env = loadEnv({});
+    expect([env.HR_REQUEST_RETENTION_MONTHS, env.AUDIT_RETENTION_MONTHS]).toEqual([36, 36]);
+    expect(loadEnv({ HR_REQUEST_RETENTION_MONTHS: "60" }).HR_REQUEST_RETENTION_MONTHS).toBe(60);
+    for (const bad of ["35", "12", "0", "121", "3.5"]) {
+      expect(() => loadEnv({ HR_REQUEST_RETENTION_MONTHS: bad }), bad).toThrow(/HR_REQUEST_RETENTION_MONTHS/);
+      expect(() => loadEnv({ AUDIT_RETENTION_MONTHS: bad }), bad).toThrow(/AUDIT_RETENTION_MONTHS/);
+    }
+  });
+});

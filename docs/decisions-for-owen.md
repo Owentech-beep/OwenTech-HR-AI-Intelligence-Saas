@@ -62,8 +62,9 @@ before real employee data goes in.
      POPIA section 14 says no longer than needed.
    - Audit events: **3 years**, then deleted.
    - A cancelled company's data: deleted 90 days after cancellation, unless the contract says otherwise.
-   - Building the HR-request and audit purges is an M10 task, before any real data; nothing is older than a
-     few weeks today.
+   - The HR-request and audit purges are built (M10, migration 0021, 2026-12-17): a nightly worker job, never
+     under 36 months (`HR_REQUEST_RETENTION_MONTHS`, `AUDIT_RETENTION_MONTHS`). The cancelled-company purge is
+     still to come, with offboarding, before the first paying customer.
 4. **Signed upload links (~2 h): accepted.** Supabase fixes this period; it can't be shortened. The risk is
    small: each link allows one upload to one path the server chose, never overwrites (`upsert: false`), the
    bucket refuses anything over 10 MB, and the worker re-checks the file type before anything is read. A
