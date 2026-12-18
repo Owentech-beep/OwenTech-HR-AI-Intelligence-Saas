@@ -360,3 +360,9 @@ preload`, seen 2026-12-18), so the smoke test accepts an HSTS at least as strong
   staging ref, dev ref not set), unit-tested. Public logs: no traces or screenshots, links never printed.
   **Follow-up at launch:** once Resend is set up on staging, HR request emails to `@example.com` accounts would
   bounce; switch the staging test accounts to Resend's test inbox first.
+  - **First run: 8/8 passed** (Actions run 50312738598, 1.1 min of tests after merge of PR #28): upload and real
+    embedding, test search, invitation, assistant "not available yet" notice (no Claude key on staging), HR
+    request raised, replied to and resolved, Usage page; no CSP violations, no serious accessibility findings;
+    run data removed afterwards.
+- **M10 exit gate met (2026-12-18).** Smoke tests and incident simulation pass on staging; runbooks written;
+  rollback and restore tried; uptime monitor sends DOWN and UP emails (tested by pausing the staging API).
