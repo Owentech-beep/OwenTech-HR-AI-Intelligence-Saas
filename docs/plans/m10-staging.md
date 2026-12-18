@@ -205,6 +205,9 @@ Please answer §4.1–4.9 (a "yes to all recommendations" is fine), plus:
     `starter` ID); `autoDeployTrigger: "off"` (quoted, since some YAML readers turn a bare `off` into false);
     static sites take no region; `NODE_VERSION=24` matches CI; a deploy hook can deploy one commit with `ref=`.
   - Web: deployed (https) builds also send `Strict-Transport-Security: max-age=31536000`; never on localhost.
+    On `*.onrender.com` Render replaces it with its own, stronger value (`max-age=315360000; includeSubdomains;
+preload`, seen 2026-12-18), so the smoke test accepts an HSTS at least as strong as ours; every other header
+    must still match exactly.
   - `/api/v1/health/live` now returns `version`, the first 7 characters of Render's `RENDER_GIT_COMMIT`;
     anything that isn't a git hash is dropped, not echoed.
   - API and worker refuse to start in staging or production unless `APP_URL` and `SUPABASE_URL` are https

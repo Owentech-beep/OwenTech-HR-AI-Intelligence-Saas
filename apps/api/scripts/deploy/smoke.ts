@@ -26,6 +26,34 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 /** An origin that is certainly not ours, for the CORS refusal check. */
 const FOREIGN_ORIGIN = "https://not-owentech.example";
 
+/** Parses an HSTS value into its max-age (seconds) and lower-cased directive names. */
+function parseHsts(value: string): { maxAge: number; directives: Set<string> } | null {
+  let maxAge = Number.NaN;
+  const directives = new Set<string>();
+  for (const part of value.split(";")) {
+    const [rawName, rawValue] = part.split("=");
+    const name = (rawName ?? "").trim().toLowerCase();
+    if (!name) continue;
+    directives.add(name);
+    if (name === "max-age") maxAge = Number((rawValue ?? "").trim().replace(/^"|"$/g, ""));
+  }
+  return Number.isInteger(maxAge) && maxAge >= 0 ? { maxAge, directives } : null;
+}
+
+/**
+ * Every header must be exactly the tested value, except Strict-Transport-Security: Render replaces it on
+ * *.onrender.com with its own (10 years, includeSubdomains, preload). A stronger HSTS passes: at least our
+ * max-age, with every directive ours has. A weaker or missing one still fails.
+ */
+export function headerMatches(name: string, expected: string, actual: string | null): boolean {
+  if (actual === expected) return true;
+  if (actual === null || name.toLowerCase() !== "strict-transport-security") return false;
+  const want = parseHsts(expected);
+  const got = parseHsts(actual);
+  if (!want || !got) return false;
+  return got.maxAge >= want.maxAge && [...want.directives].every((d) => got.directives.has(d));
+}
+
 export async function runSmoke(target: SmokeTarget, fetchImpl: Fetch = fetch): Promise<SmokeResult[]> {
   const api = new URL(target.apiUrl).origin;
   const web = new URL(target.webUrl).origin;
@@ -93,7 +121,7 @@ export async function runSmoke(target: SmokeTarget, fetchImpl: Fetch = fetch): P
     expect((res.headers.get("content-type") ?? "").includes("text/html"), "not served as HTML");
     indexHtml = await res.text();
     const wrong = Object.entries(expected)
-      .filter(([name, value]) => res.headers.get(name) !== value)
+      .filter(([name, value]) => !headerMatches(name, value, res.headers.get(name)))
       .map(([name]) => name);
     expect(wrong.length === 0, `missing or different: ${wrong.join(", ")}`);
     return `${Object.keys(expected).length} headers`;

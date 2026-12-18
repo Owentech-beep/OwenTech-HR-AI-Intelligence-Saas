@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { pino } from "pino";
 import { createApp } from "../src/app";
 import { securityHeaders } from "../../web/src/securityHeaders";
-import { runSmoke, type SmokeTarget } from "../scripts/deploy/smoke";
+import { headerMatches, runSmoke, type SmokeTarget } from "../scripts/deploy/smoke";
 
 const logger = pino({ level: "silent" });
 const SUPABASE = "https://abcdefghij0123456789.supabase.co";
@@ -113,6 +113,22 @@ describe("smoke tests (M10) against a local API and a stand-in static host", () 
     expect(failed(await runSmoke(target))).toContain(
       "App code is served as JavaScript, not rewritten to the page",
     );
+  });
+
+  it("compares HSTS by strength and every other header exactly", () => {
+    const ours = "max-age=31536000";
+    const hsts = "Strict-Transport-Security";
+    expect(headerMatches(hsts, ours, ours)).toBe(true);
+    expect(headerMatches(hsts, ours, "max-age=315360000; includeSubdomains; preload")).toBe(true);
+    expect(headerMatches(hsts, ours, 'max-age="31536000"')).toBe(true);
+    expect(headerMatches(hsts, ours, "max-age=31535999")).toBe(false);
+    expect(headerMatches(hsts, ours, "max-age=0")).toBe(false);
+    expect(headerMatches(hsts, ours, "includeSubDomains")).toBe(false);
+    expect(headerMatches(hsts, ours, "max-age=abc")).toBe(false);
+    expect(headerMatches(hsts, ours, null)).toBe(false);
+    expect(headerMatches(hsts, `${ours}; includeSubDomains`, "max-age=63072000")).toBe(false);
+    expect(headerMatches("X-Frame-Options", "DENY", "SAMEORIGIN")).toBe(false);
+    expect(headerMatches("X-Frame-Options", "DENY", "deny")).toBe(false);
   });
 
   it("fail cleanly when the API can't be reached", async () => {
