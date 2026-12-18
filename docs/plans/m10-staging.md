@@ -341,3 +341,22 @@ preload`, seen 2026-12-18), so the smoke test accepts an HSTS at least as strong
     synthetic incident through `app.record_incident` with the staging secret already in the `staging`
     environment, wakes the API first (its worker delivers the alert), and watches the outbox until the alert is
     sent or dead-lettered. Nothing new is stored on anyone's machine.
+  - **Incident simulation: alert delivered** (Actions run 50305465935, after PR #27): a `provider` simulation was
+    recorded on staging and its worker delivered it to n8n on the first attempt (`sent`, allowlist check pass).
+  - **Rollback drill: passed.** Deploy `a5d386a` 1 min 33 s; roll back to `f6c68a0` **1 min 28 s** (run
+    50306074984, smoke tests green on the old commit); forward again 1 min 50 s. `/health/live` showed the
+    expected commit each time. Recorded in `docs/deployment-runbook.md` §4.
+- **Step 7 (2026-12-18): runbooks.** `docs/incident-runbook.md` (new): how alerts reach Owen, first five minutes,
+  every incident type from migration 0017 with what to do, API or database down, possible attack (POPIA
+  breach-notice steps to be finished with the contract review), alerts not arriving, closing an incident.
+  `docs/deployment-runbook.md` updated with the drill timings and the uptime monitor.
+- **Step 5, browser journeys on staging (2026-12-18, Owen chose option A).** `tests/e2e-staging` + workflow
+  **E2E journeys (staging)** (manual, `staging` environment, one new secret `STAGING_SUPABASE_SERVICE_ROLE_KEY`).
+  The M9 journeys adapted to staging: real Voyage embeddings and test search; the assistant step checks the
+  "isn't available yet" notice while staging has no Claude key, and a cited answer once it has; HR requests
+  are raised from the form instead of from an abstained answer. Invitations are created directly with a one-time
+  link: the invite endpoint would email `@example.com` from the staging project, and bounces count against its
+  email sending. Fence: `assertStagingProject` (E2E_TARGET=staging, GitHub Actions only, every URL on the
+  staging ref, dev ref not set), unit-tested. Public logs: no traces or screenshots, links never printed.
+  **Follow-up at launch:** once Resend is set up on staging, HR request emails to `@example.com` accounts would
+  bounce; switch the staging test accounts to Resend's test inbox first.

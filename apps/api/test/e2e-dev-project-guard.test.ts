@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assertDevProject } from "../scripts/e2e/dev-project-guard";
+import {
+  assertDevProject,
+  assertE2ETarget,
+  assertStagingProject,
+  stagingRefFromConfig,
+} from "../scripts/e2e/dev-project-guard";
 
 const DEV = "abcdefghij0123456789";
 const OTHER = "zyxwvutsrq9876543210";
@@ -54,5 +59,54 @@ describe("assertDevProject (E2E fence, fail-closed)", () => {
 
   it("still refuses NODE_ENV=staging/production outright", () => {
     expect(() => assertDevProject({ ...devEnv, NODE_ENV: "production" })).toThrow(/staging\/production/);
+  });
+});
+
+describe("assertStagingProject (M10 staging journeys, fail-closed)", () => {
+  const STAGING = "stagingref0123456789";
+  const stagingEnv = {
+    E2E_TARGET: "staging",
+    GITHUB_ACTIONS: "true",
+    SUPABASE_URL: `https://${STAGING}.supabase.co`,
+    MIGRATION_DATABASE_URL: `postgresql://postgres.${STAGING}@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`,
+  };
+
+  it("accepts the staging project inside GitHub Actions", () => {
+    expect(() => assertStagingProject(stagingEnv, STAGING)).not.toThrow();
+  });
+
+  it("refuses to run from a computer", () => {
+    expect(() => assertStagingProject({ ...stagingEnv, GITHUB_ACTIONS: undefined }, STAGING)).toThrow(
+      /only in GitHub Actions/,
+    );
+  });
+
+  it("refuses the dev project, or any other, without printing values", () => {
+    let message = "";
+    try {
+      assertStagingProject({ ...stagingEnv, SUPABASE_URL: `https://${DEV}.supabase.co` }, STAGING);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/SUPABASE_URL/);
+    expect(message).not.toContain(DEV);
+    expect(() =>
+      assertStagingProject({ ...stagingEnv, MIGRATION_DATABASE_URL: devEnv.MIGRATION_DATABASE_URL }, STAGING),
+    ).toThrow(/MIGRATION_DATABASE_URL/);
+    expect(() => assertStagingProject({ ...stagingEnv, E2E_SUPABASE_PROJECT_REF: DEV }, STAGING)).toThrow(
+      /must not be set/,
+    );
+  });
+
+  it("refuses without E2E_TARGET=staging, and assertE2ETarget keeps dev as the default", () => {
+    expect(() => assertStagingProject({ ...stagingEnv, E2E_TARGET: undefined }, STAGING)).toThrow(
+      /E2E_TARGET=staging/,
+    );
+    expect(assertE2ETarget(devEnv)).toBe("dev");
+    expect(() => assertE2ETarget({ ...devEnv, E2E_TARGET: "production" })).toThrow(/E2E_TARGET/);
+  });
+
+  it("reads the staging project from deploy/staging.json", () => {
+    expect(stagingRefFromConfig()).toMatch(/^[a-z0-9]{20}$/);
   });
 });

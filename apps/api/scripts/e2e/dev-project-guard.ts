@@ -10,6 +10,8 @@
  * Error messages name the variable that doesn't match, never its value.
  */
 
+import { readFileSync } from "node:fs";
+
 const PROJECT_REF = /^[a-z0-9]{20}$/;
 
 type Env = Record<string, string | undefined>;
@@ -66,4 +68,71 @@ export function assertDevProject(env: Env = process.env): void {
         `${problems.join(", ")}.`,
     );
   }
+}
+
+/** The staging project's ref from deploy/staging.json (public), or null if it can't be read. */
+export function stagingRefFromConfig(): string | null {
+  try {
+    const path = new URL("../../../../deploy/staging.json", import.meta.url);
+    const { supabaseUrl } = JSON.parse(readFileSync(path, "utf8")) as { supabaseUrl?: string };
+    const host = supabaseUrl ? hostOf(supabaseUrl) : null;
+    const m = host ? /^([a-z0-9]{20})\.supabase\.co$/.exec(host) : null;
+    return m ? m[1]! : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * M10 staging journeys (tests/e2e-staging), fail-closed like the dev fence. They use staging's owner database
+ * login and service key, so they run only:
+ * - with E2E_TARGET=staging, inside GitHub Actions (the "E2E journeys (staging)" workflow, whose secrets the
+ *   `staging` environment releases to `main` only); never from a computer;
+ * - when every Supabase and database URL points at the staging project in deploy/staging.json, and the dev
+ *   project isn't named as well.
+ */
+export function assertStagingProject(env: Env = process.env, stagingRef = stagingRefFromConfig()): void {
+  if ((env.E2E_TARGET ?? "") !== "staging") throw new Error("E2E: staging journeys need E2E_TARGET=staging.");
+  if (env.GITHUB_ACTIONS !== "true") {
+    throw new Error(
+      "E2E: staging journeys run only in GitHub Actions (Actions → E2E journeys (staging)), never from a computer.",
+    );
+  }
+  if ((env.NODE_ENV ?? "").toLowerCase() === "production") {
+    throw new Error("E2E: refusing to run with NODE_ENV=production.");
+  }
+  if (env.E2E_SUPABASE_PROJECT_REF) {
+    throw new Error("E2E: E2E_SUPABASE_PROJECT_REF (the dev project) must not be set for a staging run.");
+  }
+  if (!stagingRef || !PROJECT_REF.test(stagingRef)) {
+    throw new Error("E2E: deploy/staging.json has no staging project.");
+  }
+  const problems: string[] = [];
+  for (const name of ["SUPABASE_URL", "VITE_SUPABASE_URL"]) {
+    const value = env[name];
+    if (value && hostOf(value) !== `${stagingRef}.supabase.co`) problems.push(name);
+  }
+  if (!env.SUPABASE_URL) problems.push("SUPABASE_URL (missing)");
+  for (const name of ["DATABASE_URL", "MIGRATION_DATABASE_URL"]) {
+    const value = env[name];
+    if (value && !databaseIsProject(value, stagingRef)) problems.push(name);
+  }
+  if (!env.DATABASE_URL && !env.MIGRATION_DATABASE_URL) problems.push("DATABASE_URL (missing)");
+  if (problems.length) {
+    throw new Error(
+      `E2E: refusing to run. These settings don't point at the staging project in deploy/staging.json: ` +
+        `${problems.join(", ")}.`,
+    );
+  }
+}
+
+/** The fence for whichever target this run is for: staging (E2E_TARGET=staging) or, by default, dev. */
+export function assertE2ETarget(env: Env = process.env): "dev" | "staging" {
+  if (env.E2E_TARGET === "staging") {
+    assertStagingProject(env);
+    return "staging";
+  }
+  if (env.E2E_TARGET) throw new Error("E2E: E2E_TARGET must be empty (dev) or staging.");
+  assertDevProject(env);
+  return "dev";
 }
