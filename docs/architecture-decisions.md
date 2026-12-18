@@ -77,9 +77,10 @@ company's chunks (fast at pilot scale, never misses a match); an approximate HNS
 **Decision:** Tailwind CSS with a small set of in-repo components (headless primitives added only when needed, e.g. for accessible dialogs/menus).
 **Consequences:** Fast dashboard building; consistent tokens in one config.
 
-## ADR-011 Hosting — _Proposed (confirm at M10)_
+## ADR-011 Hosting — _Accepted (M10, 2026-12-18)_
 
-**Decision:** API + worker on Render; web as a static site on Render or Vercel — pick one at M10 and document it. Staging first; production only with Owen's approval.
+**Decision:** All three pieces on Render, region Frankfurt (closest to the Supabase projects in `eu-west-1`): the API as a web service, the worker as a background worker, and the web app as a Render static site (it supports our security headers and the single-page rewrite, so one dashboard and one generated `render.yaml` instead of a second provider). Deploys are a manual GitHub Actions workflow that migrates first, then calls Render's deploy hooks (`docs/deployment-runbook.md`). Staging first; production only with Owen's approval and the POPIA/contract review.
+**Consequences:** Until the first customer (Owen, 2026-12-17) staging runs on Render's free plan: the worker runs inside the API (`RUN_WORKER_IN_API`, refused in production), the API sleeps after 15 idle minutes unless the uptime monitor keeps it awake, and `tier: "paid"` in `deploy/staging.json` switches back to a separate `0.5c-512mb` worker. Render replaces HSTS on `*.onrender.com` with its own stronger value; a custom domain later gets ours.
 
 ## ADR-012 Toolchain versions for M1 — _Accepted_
 

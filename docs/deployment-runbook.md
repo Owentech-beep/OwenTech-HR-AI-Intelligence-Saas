@@ -1,19 +1,20 @@
 # Deployment runbook (staging)
 
-Status: **first version, M10 step 3 (2026-12-17).** Completed with real timings in M10 steps 5–7. Plan:
+Status: **M10 (2026-12-18): deploy, rollback and restore all tried on staging, with timings below.** Incidents:
+`docs/incident-runbook.md`. Plan:
 `docs/plans/m10-staging.md`. There is no production deployment yet: production needs Owen's approval **and** the
 POPIA/contract review (`docs/decisions-for-owen.md` D).
 
 ## 1. What runs where
 
-| Piece                 | Where                                          | Notes                                                                                 |
-| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------- |
-| API                   | Render web service `owentech-hr-api-staging`   | Free plan until the first customer; also runs the background work (RUN_WORKER_IN_API) |
-| Worker                | inside the API on the free tier                | `tier: "paid"` in `deploy/staging.json` makes it a separate `0.5c-512mb` service      |
-| Web app               | Render static site `owentech-hr-web-staging`   | Security headers and the page rewrite come from `render.yaml`                         |
-| Database, Auth, files | Supabase project for staging, `eu-west-1`      | Separate from dev; synthetic data only                                                |
-| Incident alerts       | n8n Cloud (trial) → email to Owen              | After the trial, alerts dead-letter and show on the Platform page                     |
-| Uptime                | free external monitor on `/api/v1/health/live` | Every 5 minutes; also keeps the free API awake                                        |
+| Piece                 | Where                                        | Notes                                                                                 |
+| --------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------- |
+| API                   | Render web service `owentech-hr-api-staging` | Free plan until the first customer; also runs the background work (RUN_WORKER_IN_API) |
+| Worker                | inside the API on the free tier              | `tier: "paid"` in `deploy/staging.json` makes it a separate `0.5c-512mb` service      |
+| Web app               | Render static site `owentech-hr-web-staging` | Security headers and the page rewrite come from `render.yaml`                         |
+| Database, Auth, files | Supabase project for staging, `eu-west-1`    | Separate from dev; synthetic data only                                                |
+| Incident alerts       | n8n Cloud (trial) → email to Owen            | After the trial, alerts dead-letter and show on the Platform page                     |
+| Uptime                | UptimeRobot (free) on `/api/v1/health/ready` | Every 5 minutes; checks the database too, and keeps the free API awake                |
 
 `render.yaml` is generated: change `deploy/staging.json` (or `apps/web/src/securityHeaders.ts`) and run
 `npm run render:blueprint`. Never edit `render.yaml` by hand; a test fails if it drifts.
@@ -79,7 +80,9 @@ Migrations are forward-only and additive, so older code keeps working on the new
 - **If GitHub is unavailable:** Render → service → Events → pick the previous deploy → Rollback. Do both the API
   and the web app.
 
-Tried on staging in M10 step 6 (time to be recorded here).
+**Tried on staging (M10 step 6, 2026-12-18):** deploy `a5d386a` (run 50305770635, 1 min 33 s), roll back to
+`f6c68a0` (run 50306074984, **1 min 28 s** until the smoke tests passed on the old commit), deploy `a5d386a`
+again (run 50306384417, 1 min 50 s). `/health/live` reported the expected commit after each step.
 
 ## 5. Backup and restore
 
@@ -90,7 +93,8 @@ Tried on staging in M10 step 6 (time to be recorded here).
   is done from the Supabase dashboard into a new project, then `DATABASE_URL` is switched. Written out before
   production.
 
-Last drill: not run yet (M10 step 6).
+**Last drill: passed, 2026-12-18** (run 50295739068): dump and restore 15 s, every table's row count equal,
+whole run 1 min 48 s.
 
 ## 6. If the staging database is paused
 
