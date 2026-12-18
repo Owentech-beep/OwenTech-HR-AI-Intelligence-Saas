@@ -112,13 +112,14 @@ Owners: **Lead** (main Claude session), **SEC** (saas-security-reviewer), **BE**
 - Accessibility pass on key screens.
 - **Exit:** all spec §18 technical-readiness items that don't need production are green.
 
-## M10 — Staging deployment and pilot readiness (in progress on `feat/m10-staging` — plan: `docs/plans/m10-staging.md`)
+## M10 — Staging deployment and pilot readiness (**done 2026-12-18** — plan and results: `docs/plans/m10-staging.md`)
 
 **Owner:** Lead, Owen approves
 
 - Render (API + worker) and Vercel/Render static (web) **staging**; synthetic data only.
 - `docs/deployment-runbook.md`, `docs/incident-runbook.md`, rollback tested, backup/restore documented.
 - **Exit:** smoke tests + incident simulation pass in staging. Production requires Owen approval **and** POPIA/contract review (see `decisions-for-owen.md`).
+- **Result (2026-12-18):** smoke tests 9/9, incident alert emailed, browser journeys 8/8 on staging, rollback 1 min 28 s, restore drill passed, uptime monitor alerting. Staging stays on Render's free tier until the first customer; then the paid pieces (separate worker, Claude credit, Resend, Voyage billing, Supabase Pro backups) and the production go-live with Owen's approval.
 
 ---
 
