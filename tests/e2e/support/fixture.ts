@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { assertDevProject } from "../../../apps/api/scripts/e2e/dev-project-guard";
+import { assertE2ETarget } from "../../../apps/api/scripts/e2e/dev-project-guard";
 
 /**
  * E2E fixture on the DEV project only (M9 plan §5, Owen 2026-12-15).
@@ -12,11 +12,15 @@ import { assertDevProject } from "../../../apps/api/scripts/e2e/dev-project-guar
  * Audit rows stay: they are append-only by design (that is their job), which is why the company is permanent.
  *
  * Every delete is fenced to the one company whose name starts with "E2E ", and nothing connects unless every
- * Supabase and database URL belongs to the dev project named in E2E_SUPABASE_PROJECT_REF. Sign-in uses one-time links made with the service key: no email is sent.
+ * Supabase and database URL belongs to the dev project named in E2E_SUPABASE_PROJECT_REF, or, for the M10
+ * staging journeys (tests/e2e-staging, E2E_TARGET=staging, GitHub Actions only), to the staging project in
+ * deploy/staging.json. Sign-in uses one-time links made with the service key: no email is sent.
  * Never prints keys, tokens or connection strings.
  */
 
-export const APP_URL = "http://localhost:5174";
+/** The web app under test: the local preview (dev) or the staging site (set by tests/e2e-staging). */
+export const APP_URL = process.env.E2E_WEB_URL ?? "http://localhost:5174";
+const STAGING = process.env.E2E_TARGET === "staging";
 export const E2E_COMPANY = { name: "E2E Protea (synthetic)", slug: "e2e-protea-synthetic" };
 export const PEOPLE = {
   admin: "e2e-admin@example.com",
@@ -32,9 +36,9 @@ function required(name: string): string {
   return v;
 }
 
-/** Fail closed: only the dev project named in E2E_SUPABASE_PROJECT_REF (security review M2). */
+/** Fail closed: only the dev project named in E2E_SUPABASE_PROJECT_REF (security review M2), or staging (M10). */
 export function assertDevOnly() {
-  assertDevProject();
+  assertE2ETarget();
 }
 
 export function connect() {
@@ -71,7 +75,9 @@ async function ensureAuthUser({ sql, admin }: Db, email: string): Promise<string
 /** Creates (once) the company, accounts and the fake embedding model's zero price. Safe to re-run. */
 export async function ensureFixture(db: Db) {
   const { sql } = db;
-  await sql`insert into public.ai_model_prices
+  // The stand-in embedder exists only in the dev E2E stack; staging embeds with the real Voyage model.
+  if (!STAGING)
+    await sql`insert into public.ai_model_prices
       (provider, model_id, input_usd_per_mtok, usd_zar_rate, source_note, effective_from)
     values ('voyage', ${E2E_EMBEDDING_MODEL}, 0, 18.5, 'E2E stand-in embedder (no real cost)', '2026-01-01')
     on conflict (provider, model_id, effective_from) do nothing`;
@@ -202,4 +208,27 @@ export async function accessToken({ admin }: Db, email: string): Promise<string>
   if (verified.error || !token)
     throw new Error(`E2E: sign-in failed (${verified.error?.code ?? "no session"})`);
   return token;
+}
+
+/**
+ * Staging only (M10): a pending invitation plus its one-time link, made directly instead of through the invite
+ * endpoint. That endpoint sends a real email from the staging project, and mail to example.com bounces, which
+ * would count against the project's email sending. Accepting it still goes through the app and the API.
+ */
+export async function stagingInvitationLink(
+  { sql, admin }: Db,
+  email: string,
+  companyId: string,
+  invitedBy: string,
+): Promise<string> {
+  const [inv] = await sql<{ id: string }[]>`
+    insert into public.company_invitations (company_id, email, role, invited_by, expires_at)
+    values (${companyId}, ${email.toLowerCase()}, 'employee', ${invitedBy}, now() + interval '1 day')
+    returning id`;
+  const { data, error } = await admin.auth.admin.generateLink({ type: "invite", email });
+  const hash = data?.properties?.hashed_token;
+  if (error || !hash)
+    throw new Error(`E2E: could not make an invitation link (${error?.code ?? error?.status})`);
+  const next = `/accept-invitation?invitationId=${inv!.id}`;
+  return `${APP_URL}/auth/confirm?next=${encodeURIComponent(next)}&token_hash=${hash}&type=invite`;
 }

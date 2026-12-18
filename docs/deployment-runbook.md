@@ -37,14 +37,15 @@ It must not be `null`.
 **This repository is public, and so are its Actions logs.** The workflows print only commit hashes, HTTP status
 codes, versions, table names and row counts; never paste a secret into a workflow input.
 
-**GitHub → Settings → Environments → `staging` → Environment secrets** (used only by the two manual workflows):
+**GitHub → Settings → Environments → `staging` → Environment secrets** (used only by the manual staging workflows):
 
-| Name                        | What it is                                                                                                                                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `STAGING_DATABASE_URL`      | The staging project's **owner** connection, **Session pooler** string (Supabase → Connect → Session pooler; user `postgres.<ref>`, port 5432). GitHub's runners have no IPv6, so the direct host fails. |
-| `RENDER_DEPLOY_HOOK_API`    | Render → API service → Settings → Deploy Hook                                                                                                                                                           |
-| `RENDER_DEPLOY_HOOK_WEB`    | Render → web static site → Settings → Deploy Hook                                                                                                                                                       |
-| `RENDER_DEPLOY_HOOK_WORKER` | Only on the paid tier: Render → worker service → Settings → Deploy Hook                                                                                                                                 |
+| Name                                | What it is                                                                                                                                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STAGING_DATABASE_URL`              | The staging project's **owner** connection, **Session pooler** string (Supabase → Connect → Session pooler; user `postgres.<ref>`, port 5432). GitHub's runners have no IPv6, so the direct host fails. |
+| `RENDER_DEPLOY_HOOK_API`            | Render → API service → Settings → Deploy Hook                                                                                                                                                           |
+| `RENDER_DEPLOY_HOOK_WEB`            | Render → web static site → Settings → Deploy Hook                                                                                                                                                       |
+| `RENDER_DEPLOY_HOOK_WORKER`         | Only on the paid tier: Render → worker service → Settings → Deploy Hook                                                                                                                                 |
+| `STAGING_SUPABASE_SERVICE_ROLE_KEY` | Staging project → Settings → API keys → secret (service role) key. Only for **E2E journeys (staging)** (§7).                                                                                            |
 
 **Render (asked once when the Blueprint is created; later under each service → Environment):**
 
@@ -100,3 +101,15 @@ whole run 1 min 48 s.
 
 Free Supabase projects pause after a week without activity. Supabase dashboard → the staging project →
 **Restore project**, wait for it to come up, then re-run the smoke tests (`npm run smoke -- staging`).
+
+## 7. Browser journeys on staging
+
+GitHub → Actions → **E2E journeys (staging)** → Run workflow (about 10 minutes; needs
+`STAGING_SUPABASE_SERVICE_ROLE_KEY`). In a real browser against the deployed site: an admin uploads a policy and
+it is embedded with the real Voyage model, test search finds it, an invited employee joins, the assistant answers
+(or says it isn't available while there is no Claude credit), the employee raises an HR request, HR replies and
+resolves it, and the Usage page loads. Every page is checked for security-header (CSP) errors and with axe.
+
+It uses one permanent synthetic company, "E2E Protea (synthetic)", with `@example.com` accounts, and removes
+everything a run creates at the end (audit rows stay, by design). It refuses to run anywhere but this workflow, or
+against any project but staging's. Run it after a deploy that changes sign-in, documents, requests or headers.

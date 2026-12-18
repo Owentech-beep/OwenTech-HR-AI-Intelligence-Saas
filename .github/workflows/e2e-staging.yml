@@ -1,0 +1,65 @@
+name: E2E journeys (staging)
+
+# M10 step 5 (docs/plans/m10-staging.md): the browser journeys against the deployed staging site and API, with
+# real sign-in, storage and Voyage embeddings (tests/e2e-staging). Uses one permanent synthetic company,
+# "E2E Protea (synthetic)", and @example.com accounts; everything a run creates is removed at the end (audit
+# rows stay, by design). Never production: the fixture refuses any project but staging's, and anywhere but here.
+# Manual only: Actions → "E2E journeys (staging)" → Run workflow. About 10 minutes.
+#
+# This repository is public, and so are these logs: no traces, screenshots or reports are uploaded, and the
+# tests never print sign-in links.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-staging
+  cancel-in-progress: false
+
+jobs:
+  journeys:
+    name: Browser journeys on staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies and the browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: The database secret points at the staging project
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: node scripts/assert-staging-target.mjs STAGING_DATABASE_URL
+
+      - name: Wake staging
+        run: |
+          api=$(node -p "require('./deploy/staging.json').apiUrl")
+          for i in $(seq 1 24); do
+            if curl -fsS -o /dev/null --max-time 30 "$api/api/v1/health/live"; then echo "awake"; exit 0; fi
+            echo "waiting for the API to wake up..."; sleep 5
+          done
+          echo "::error::the staging API didn't wake up within 2 minutes"; exit 1
+
+      - name: Run the journeys
+        env:
+          E2E_TARGET: staging
+          MIGRATION_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::add STAGING_SUPABASE_SERVICE_ROLE_KEY to the GitHub environment \"staging\" first"; exit 1
+          fi
+          export SUPABASE_URL=$(node -p "require('./deploy/staging.json').supabaseUrl")
+          npx playwright test -c tests/e2e-staging
