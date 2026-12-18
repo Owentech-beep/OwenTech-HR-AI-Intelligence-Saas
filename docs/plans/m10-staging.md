@@ -310,3 +310,34 @@ preload`, seen 2026-12-18), so the smoke test accepts an HSTS at least as strong
     checked with the runbook's `gh api` command.
   - Supabase staging project created by Owen (`eu-west-1`, free, sign-ups off), ref `ahzjzdgtvqqggxidfcpy`;
     `deploy/staging.json` and `render.yaml` filled in; `render:blueprint --check --ready` passes.
+- **Step 5 continued (2026-12-18, with Owen): staging live.**
+  - First successful "Deploy staging" run on `f6c68a0`: 31 migrations applied, API and web report the commit,
+    smoke tests 9/9. On the way: the API's `DATABASE_URL` moved to `app_api_login` on the transaction pooler
+    (the API refuses to start as the owner), and the n8n webhook URL and shared secret were added on Render
+    (the worker refuses to start without them in staging).
+  - Render replaces HSTS on `*.onrender.com` with a stronger value; the smoke test accepts a stronger HSTS and
+    still fails a weaker or missing one (PR #26).
+  - Still open in step 5: browser journeys on staging, incident simulation, uptime monitor.
+- **Step 6 (2026-12-18): drills and baseline.**
+  - **Restore drill: passed** on the first run (Actions run 50295739068, commit `f6c68a0`): staging dumped and
+    restored into a throwaway Postgres 17 in 15 s, every table's row count equal; whole run 1 min 48 s.
+    Staging holds only reference rows so far, so the time will grow with data; the mechanics are proven.
+  - **Latency baseline** (`npm run latency -- staging`, new: read-only, no sign-in; 30 calls per endpoint after
+    3 warm-up calls, one after another, measured from Owen's machine to Render Frankfurt, free
+    instance, awake):
+
+    | Endpoint                                    | p50 ms | p95 ms | max ms |
+    | ------------------------------------------- | -----: | -----: | -----: |
+    | `/health/live` (API only)                   |    306 |    619 |    923 |
+    | `/health/ready` (API + database round trip) |    307 |    417 |    475 |
+    | `/me` without a token (auth refusal path)   |    309 |    449 |    729 |
+    | Web app page (static, Render CDN)           |    103 |    198 |    235 |
+
+    Most of the ~300 ms is the network distance to Frankfurt; the database round trip adds almost nothing.
+    Signed-in endpoints are timed with the journeys on staging. A sleeping free instance takes about a minute
+    to answer its first call (not timed here).
+
+  - New manual workflow "Simulate incident (staging)" (`.github/workflows/simulate-incident.yml`): records one
+    synthetic incident through `app.record_incident` with the staging secret already in the `staging`
+    environment, wakes the API first (its worker delivers the alert), and watches the outbox until the alert is
+    sent or dead-lettered. Nothing new is stored on anyone's machine.

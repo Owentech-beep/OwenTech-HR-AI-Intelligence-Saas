@@ -1,0 +1,65 @@
+name: Simulate incident (staging)
+
+# M10 exit (docs/plans/m10-staging.md §3, "Incident simulation"): records one synthetic `alerts.simulation`
+# incident in staging through the real app.record_incident, then watches the outbox until staging's worker has
+# delivered the alert to n8n (or dead-lettered it). Check the alert email afterwards, then resolve the test
+# incident on the Platform page.
+# Manual: Actions → "Simulate incident (staging)" → Run workflow. Never production: the database secret must
+# point at the staging project, and the script itself refuses production.
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Scenario to record (each one is a separate synthetic incident)"
+        type: choice
+        options: [provider, db, n8n, email, all]
+        default: provider
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulate-incident
+  cancel-in-progress: false
+
+jobs:
+  simulate:
+    name: Record a synthetic incident and watch its alert
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: The database secret points at the staging project
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: node scripts/assert-staging-target.mjs STAGING_DATABASE_URL
+
+      - name: Wake staging (the free API runs the worker that delivers the alert)
+        run: |
+          api=$(node -p "require('./deploy/staging.json').apiUrl")
+          for i in $(seq 1 24); do
+            if curl -fsS -o /dev/null --max-time 30 "$api/api/v1/health/live"; then echo "awake"; exit 0; fi
+            echo "waiting for the API to wake up..."; sleep 5
+          done
+          echo "::error::the staging API didn't wake up within 2 minutes"; exit 1
+
+      - name: Record the incident and watch the alert
+        env:
+          # Only these two settings are needed. NODE_ENV=test keeps the local config check light; the alert itself
+          # is built and sent by staging's own worker on Render.
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          MIGRATION_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          NODE_ENV: test
+          SCENARIO: ${{ inputs.scenario }}
+        run: npm run simulate:incident -- --env staging --scenario "$SCENARIO" --wait 180
